@@ -1,0 +1,6 @@
+flask
+flask-login
+werkzeug
+openpyxl
+pywin32
+python-pptx

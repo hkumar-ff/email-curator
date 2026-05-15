@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calendar — Email Playlist Curator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --nav-bg:   #1e2a3a;
+      --accent:   #2e86de;
+      --accent-h: #1a6bbf;
+      --bg:       #f4f6f9;
+      --card-bg:  #ffffff;
+      --border:   #dce3ec;
+      --text:     #2d3748;
+      --muted:    #718096;
+      --sent-bg:  #e8f8f5;
+      --sent-clr: #0e6655;
+      --sent-bdr: #a2d9ce;
+      --due-bg:   #fdf2f8;
+      --due-clr:  #7b2d8b;
+      --due-bdr:  #d7bde2;
+      --today-bg: #ebf4ff;
+      --today-bdr:#2e86de;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh;
+    }
+
+    /* ── Top nav ── */
+    .topnav {
+      background: var(--nav-bg); height: 52px;
+      display: flex; align-items: center; padding: 0 24px; gap: 24px;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topnav-brand { font-size: .9rem; font-weight: 700; color: #fff; white-space: nowrap; }
+    .topnav-links { display: flex; gap: 4px; flex: 1; }
+    .topnav-links a {
+      color: #8fadc8; text-decoration: none; font-size: .82rem; font-weight: 600;
+      padding: 6px 14px; border-radius: 6px; transition: background .15s, color .15s;
+    }
+    .topnav-links a:hover      { background: #253649; color: #fff; }
+    .topnav-links a.active     { background: var(--accent); color: #fff; }
+    .topnav-user {
+      display: flex; align-items: center; gap: 12px;
+      font-size: .78rem; color: #8fadc8; white-space: nowrap;
+    }
+    .topnav-user strong { color: #e2e8f0; }
+    .topnav-user a { color: #8fadc8; text-decoration: none; }
+    .topnav-user a:hover { color: #7eb8f7; }
+    .topnav-user .sep { color: #35495e; }
+
+    /* ── Shell ── */
+    .container { max-width: 1400px; margin: 0 auto; padding: 28px; }
+
+    /* ── Calendar header ── */
+    .cal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    .cal-title { font-size: 1.4rem; font-weight: 700; color: #1a365d; }
+    .cal-nav { display: flex; align-items: center; gap: 10px; }
+    .nav-btn {
+      background: #fff; border: 1px solid var(--border); border-radius: 7px;
+      padding: 7px 14px; font-size: .85rem; font-weight: 600; cursor: pointer;
+      color: var(--text); transition: background .12s;
+    }
+    .nav-btn:hover { background: #f0f4f8; }
+    .nav-btn.today-btn { color: var(--accent); border-color: #b3d4f5; }
+    .nav-btn.today-btn:hover { background: #ebf4ff; }
+
+    /* ── Legend ── */
+    .legend {
+      display: flex; gap: 18px; align-items: center; margin-bottom: 16px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; }
+    .legend-dot {
+      width: 12px; height: 12px; border-radius: 3px;
+    }
+    .legend-dot.sent { background: var(--sent-bg); border: 1px solid var(--sent-bdr); }
+    .legend-dot.due  { background: var(--due-bg);  border: 1px solid var(--due-bdr); }
+
+    /* ── Calendar grid ── */
+    .cal-grid {
+      background: var(--card-bg); border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden;
+    }
+    .cal-weekdays {
+      display: grid; grid-template-columns: repeat(7, 1fr);
+      background: #f8fafc; border-bottom: 1px solid var(--border);
+    }
+    .cal-weekday {
+      padding: 10px 0; text-align: center;
+      font-size: .7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .6px; color: var(--muted);
+    }
+    .cal-weekday.weekend { color: #c0392b; }
+
+    .cal-days {
+      display: grid; grid-template-columns: repeat(7, 1fr);
+    }
+    .cal-cell {
+      min-height: 110px; padding: 10px 12px;
+      border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+      position: relative; background: #fff;
+      transition: background .12s;
+    }
+    .cal-cell:nth-child(7n)   { border-right: none; }
+    .cal-cell.other-month     { background: #fafbfd; }
+    .cal-cell.other-month .day-num { color: #c8d0db; }
+    .cal-cell.today           { background: var(--today-bg); border: 2px solid var(--today-bdr); }
+
+    .day-num {
+      font-size: .8rem; font-weight: 700; color: #4a5568;
+      line-height: 1;
+    }
+    .cal-cell.today .day-num {
+      background: var(--accent); color: #fff;
+      width: 24px; height: 24px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .75rem;
+    }
+
+    .badges { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+
+    .cal-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: .72rem; font-weight: 700; border-radius: 5px;
+      padding: 3px 8px; white-space: nowrap; cursor: pointer;
+      text-decoration: none; transition: opacity .12s, transform .1s;
+      width: fit-content;
+    }
+    .cal-badge:hover { opacity: .8; transform: translateY(-1px); }
+    .cal-badge.sent {
+      background: var(--sent-bg); color: var(--sent-clr); border: 1px solid var(--sent-bdr);
+    }
+    .cal-badge.due {
+      background: var(--due-bg); color: var(--due-clr); border: 1px solid var(--due-bdr);
+    }
+    .cal-badge .badge-num {
+      font-size: .85rem; font-weight: 800;
+    }
+
+    /* loading / empty */
+    .cal-loading {
+      text-align: center; padding: 60px; color: var(--muted); font-size: .9rem;
+    }
+  </style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="topnav-brand">Email Playlist Curator</div>
+  <div class="topnav-links">
+    <a href="{{ url_for('leads') }}">Leads</a>
+    <a href="{{ url_for('opportunities') }}">Opportunities</a>
+    <a href="{{ url_for('index') }}">Email Curator</a>
+    <a href="{{ url_for('calendar_page') }}" class="active">Calendar</a>
+    <a href="{{ url_for('email_templates') }}">Templates</a>
+    <a href="{{ url_for('variables_page') }}">Variables</a>
+    <a href="{{ url_for('profile') }}">Profile</a>
+    <a href="{{ url_for('bulk_upload_page') }}">Bulk Upload</a>
+  </div>
+  <div class="topnav-user">
+    <strong>{{ current_user.name }}</strong>
+    <span style="font-size:.7rem;padding:2px 8px;border-radius:10px;font-weight:700;
+      {% if current_user.role == 'Administrator' %}background:#e65100;color:#fff;
+      {% else %}background:#2e86de;color:#fff;{% endif %}">
+      {{ current_user.role }}
+    </span>
+    <span class="sep">|</span>
+    <a href="{{ url_for('change_password') }}">Change Password</a>
+    <span class="sep">|</span>
+    <a href="{{ url_for('logout') }}">Sign Out</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <div class="cal-header">
+    <h1 class="cal-title" id="calTitle"></h1>
+    <div class="cal-nav">
+      <button class="nav-btn today-btn" onclick="goToday()">Today</button>
+      <button class="nav-btn" onclick="shiftMonth(-1)">&#8592; Prev</button>
+      <button class="nav-btn" onclick="shiftMonth(1)">Next &#8594;</button>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-dot sent"></div>
+      <span style="color:var(--sent-clr)">Emails Sent</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot due"></div>
+      <span style="color:var(--due-clr)">Emails Due</span>
+    </div>
+  </div>
+
+  <div class="cal-grid">
+    <div class="cal-weekdays">
+      <div class="cal-weekday weekend">Sun</div>
+      <div class="cal-weekday">Mon</div>
+      <div class="cal-weekday">Tue</div>
+      <div class="cal-weekday">Wed</div>
+      <div class="cal-weekday">Thu</div>
+      <div class="cal-weekday">Fri</div>
+      <div class="cal-weekday weekend">Sat</div>
+    </div>
+    <div class="cal-days" id="calDays">
+      <div class="cal-loading">Loading…</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const MONTHS = ['January','February','March','April','May','June',
+                  'July','August','September','October','November','December'];
+
+  let curYear, curMonth; // 0-based month
+
+  function init() {
+    const today = new Date();
+    curYear  = today.getFullYear();
+    curMonth = today.getMonth();
+    render();
+  }
+
+  function goToday() {
+    const today = new Date();
+    curYear  = today.getFullYear();
+    curMonth = today.getMonth();
+    render();
+  }
+
+  function shiftMonth(delta) {
+    curMonth += delta;
+    if (curMonth > 11) { curMonth = 0;  curYear++; }
+    if (curMonth < 0)  { curMonth = 11; curYear--; }
+    render();
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function isoMonth() {
+    return `${curYear}-${pad(curMonth + 1)}`;
+  }
+
+  async function render() {
+    document.getElementById('calTitle').textContent = `${MONTHS[curMonth]} ${curYear}`;
+
+    // Fetch data for current month
+    const res  = await fetch(`/api/calendar-data?month=${isoMonth()}`);
+    const data = await res.json();
+    const sent = data.sent || {};
+    const due  = data.due  || {};
+
+    buildGrid(sent, due);
+  }
+
+  function buildGrid(sent, due) {
+    const today     = new Date();
+    const todayIso  = `${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
+
+    // First day of month and total days
+    const firstDay  = new Date(curYear, curMonth, 1).getDay(); // 0=Sun
+    const daysInMon = new Date(curYear, curMonth + 1, 0).getDate();
+    const prevDays  = new Date(curYear, curMonth, 0).getDate(); // days in prev month
+
+    const grid = document.getElementById('calDays');
+    grid.innerHTML = '';
+
+    // Leading cells from previous month
+    for (let i = firstDay - 1; i >= 0; i--) {
+      const d   = prevDays - i;
+      const mon = curMonth === 0 ? 12 : curMonth;
+      const yr  = curMonth === 0 ? curYear - 1 : curYear;
+      grid.appendChild(makeCell(yr, mon - 1, d, true, sent, due, todayIso));
+    }
+
+    // Current month cells
+    for (let d = 1; d <= daysInMon; d++) {
+      grid.appendChild(makeCell(curYear, curMonth, d, false, sent, due, todayIso));
+    }
+
+    // Trailing cells from next month
+    const total = firstDay + daysInMon;
+    const trail = total % 7 === 0 ? 0 : 7 - (total % 7);
+    for (let d = 1; d <= trail; d++) {
+      const mon = curMonth === 11 ? 0 : curMonth + 1;
+      const yr  = curMonth === 11 ? curYear + 1 : curYear;
+      grid.appendChild(makeCell(yr, mon, d, true, sent, due, todayIso));
+    }
+  }
+
+  function makeCell(year, month, day, otherMonth, sent, due, todayIso) {
+    const iso  = `${year}-${pad(month + 1)}-${pad(day)}`;
+    const cell = document.createElement('div');
+    cell.className = 'cal-cell' +
+      (otherMonth ? ' other-month' : '') +
+      (iso === todayIso ? ' today' : '');
+
+    // Day number
+    const num = document.createElement('div');
+    num.className = 'day-num';
+    num.textContent = day;
+    cell.appendChild(num);
+
+    // Badges
+    const badges = document.createElement('div');
+    badges.className = 'badges';
+
+    const sentCnt = sent[iso] || 0;
+    const dueCnt  = due[iso]  || 0;
+
+    if (sentCnt > 0) {
+      const a = document.createElement('a');
+      a.className = 'cal-badge sent';
+      a.href = `/leads?sent_on=${iso}`;
+      a.title = `${sentCnt} email${sentCnt > 1 ? 's' : ''} sent on ${iso}`;
+      a.innerHTML = `&#10003; Sent &nbsp;<span class="badge-num">${sentCnt}</span>`;
+      badges.appendChild(a);
+    }
+
+    if (dueCnt > 0) {
+      const a = document.createElement('a');
+      a.className = 'cal-badge due';
+      a.href = `/leads?due_on=${iso}`;
+      a.title = `${dueCnt} email${dueCnt > 1 ? 's' : ''} due on ${iso}`;
+      a.innerHTML = `&#128197; Due &nbsp;<span class="badge-num">${dueCnt}</span>`;
+      badges.appendChild(a);
+    }
+
+    cell.appendChild(badges);
+    return cell;
+  }
+
+  init();
+</script>
+
+</body>
+</html>

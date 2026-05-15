@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Email Templates — Email Playlist Curator</title>
+  <link rel="stylesheet" href="https://cdn.quilljs.com/1.3.7/quill.snow.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --nav-bg: #1e2a3a; --accent: #2e86de; --accent-h: #1a6bbf;
+      --bg: #f4f6f9; --card-bg: #fff; --border: #dce3ec;
+      --text: #2d3748; --muted: #718096;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+           background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Top nav ── */
+    .topnav { background: var(--nav-bg); height: 52px; display: flex; align-items: center;
+              padding: 0 24px; gap: 24px; position: sticky; top: 0; z-index: 50; }
+    .topnav-brand { font-size: .9rem; font-weight: 700; color: #fff; white-space: nowrap; }
+    .topnav-links { display: flex; gap: 4px; flex: 1; }
+    .topnav-links a { color: #8fadc8; text-decoration: none; font-size: .82rem; font-weight: 600;
+                      padding: 6px 14px; border-radius: 6px; transition: background .15s, color .15s; }
+    .topnav-links a:hover  { background: #253649; color: #fff; }
+    .topnav-links a.active { background: var(--accent); color: #fff; }
+    .topnav-user { display: flex; align-items: center; gap: 12px; font-size: .78rem;
+                   color: #8fadc8; white-space: nowrap; }
+    .topnav-user strong { color: #e2e8f0; }
+    .topnav-user a { color: #8fadc8; text-decoration: none; }
+    .topnav-user a:hover { color: #7eb8f7; }
+    .topnav-user .sep { color: #35495e; }
+
+    /* ── Layout ── */
+    .page { max-width: 1200px; margin: 0 auto; padding: 32px 24px 60px; }
+    .page-title { font-size: 1.3rem; font-weight: 700; color: #1a365d; margin-bottom: 20px; }
+
+    /* ── Filters ── */
+    .filters {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px 20px; margin-bottom: 24px;
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+    }
+    .fg { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+    .fg label { font-size: .68rem; font-weight: 700; text-transform: uppercase;
+                letter-spacing: .7px; color: var(--muted); }
+    .fg select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+                 background: #fff; font-size: .82rem; color: var(--text); outline: none; }
+    .fg select:focus { border-color: var(--accent); }
+    .btn-filter { padding: 8px 18px; border: none; border-radius: 6px;
+                  background: var(--accent); color: #fff; font-size: .82rem;
+                  font-weight: 700; cursor: pointer; align-self: flex-end; }
+    .btn-filter:hover { background: var(--accent-h); }
+    .btn-reset { padding: 8px 14px; border: 1px solid var(--border); border-radius: 6px;
+                 background: #fff; color: var(--muted); font-size: .82rem;
+                 font-weight: 600; cursor: pointer; align-self: flex-end;
+                 text-decoration: none; }
+
+    /* ── Count badge ── */
+    .count-badge { font-size: .78rem; font-weight: 700; background: #e8f0fb;
+                   color: #2e5fa3; padding: 3px 10px; border-radius: 20px; }
+
+    /* ── Template table ── */
+    .tbl-wrap { background: var(--card-bg); border: 1px solid var(--border);
+                border-radius: 10px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th { background: #f8fafc; padding: 10px 14px; text-align: left;
+               font-size: .7rem; font-weight: 700; text-transform: uppercase;
+               letter-spacing: .7px; color: var(--muted); border-bottom: 1px solid var(--border); }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #f8fafc; }
+    td { padding: 12px 14px; font-size: .83rem; vertical-align: middle; }
+    .td-num { font-weight: 700; color: var(--accent); text-align: center; }
+    .td-subject { font-weight: 600; color: var(--text); max-width: 320px; }
+    .td-subject .preview { font-size: .75rem; font-weight: 400; color: var(--muted);
+                           margin-top: 2px; white-space: nowrap; overflow: hidden;
+                           text-overflow: ellipsis; max-width: 300px; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 10px;
+           font-size: .68rem; font-weight: 700; margin: 1px; }
+    .tag.std  { background: #e8f0fb; color: #2e5fa3; }
+    .tag.reg  { background: #fef9e7; color: #7d6608; }
+    .tag.sz   { background: #fde8f8; color: #7b2d6e; }
+    .tag.rdy  { background: #e8f8f0; color: #1a6641; }
+    .tag.nrdy { background: #fef5e7; color: #7d5a00; }
+
+    .btn-edit {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 14px; border: 1px solid #c9b8f5; border-radius: 6px;
+      background: #f3eeff; color: #5b21b6; font-size: .75rem; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: background .12s;
+    }
+    .btn-edit:hover { background: #e9d8fd; }
+
+    .no-results { text-align: center; padding: 60px 0; color: var(--muted); font-size: .95rem; }
+
+    /* ── Modal ── */
+    #tplOverlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5);
+      z-index: 200; align-items: center; justify-content: center;
+    }
+    #tplModal {
+      background: #fff; border-radius: 12px; width: 860px; max-width: 96vw;
+      max-height: 92vh; display: flex; flex-direction: column;
+      box-shadow: 0 24px 60px rgba(0,0,0,.25); overflow: hidden;
+    }
+    .modal-head {
+      padding: 16px 24px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: #f8fafc; flex-shrink: 0;
+    }
+    .modal-head h3 { font-size: .95rem; font-weight: 700; color: #1a365d; }
+    .modal-close { background: none; border: none; font-size: 1.4rem;
+                   cursor: pointer; color: var(--muted); line-height: 1; }
+    .modal-body { padding: 20px 24px; display: flex; flex-direction: column;
+                  gap: 14px; overflow-y: auto; flex: 1; }
+    .modal-body label { font-size: .7rem; font-weight: 700; text-transform: uppercase;
+                        letter-spacing: .7px; color: var(--muted); display: block; margin-bottom: 5px; }
+    #tplSubject {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 7px;
+      font-size: .88rem; color: var(--text); outline: none; transition: border-color .15s;
+    }
+    #tplSubject:focus { border-color: var(--accent); }
+    #tplEditor { height: 400px; font-size: .88rem; line-height: 1.7; }
+    .modal-foot {
+      padding: 14px 24px; border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 10px;
+      background: #f8fafc; flex-shrink: 0;
+    }
+    .btn-cancel { padding: 8px 20px; border: 1px solid var(--border); border-radius: 7px;
+                  background: #fff; color: var(--muted); font-size: .85rem;
+                  font-weight: 700; cursor: pointer; }
+    .btn-save-tpl { padding: 8px 28px; border: none; border-radius: 7px;
+                    background: var(--accent); color: #fff; font-size: .85rem;
+                    font-weight: 700; cursor: pointer; transition: background .15s; }
+    .btn-save-tpl:hover { background: var(--accent-h); }
+    .btn-save-tpl:disabled { opacity: .55; cursor: not-allowed; }
+    .modal-meta { font-size: .75rem; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="topnav-brand">Email Playlist Curator</div>
+  <div class="topnav-links">
+    <a href="{{ url_for('leads') }}">Leads</a>
+    <a href="{{ url_for('opportunities') }}">Opportunities</a>
+    <a href="{{ url_for('index') }}">Email Curator</a>
+    <a href="{{ url_for('email_templates') }}" class="active">Templates</a>
+    <a href="{{ url_for('variables_page') }}">Variables</a>
+    <a href="{{ url_for('profile') }}">Profile</a>
+    <a href="{{ url_for('bulk_upload_page') }}">Bulk Upload</a>
+  </div>
+  <div class="topnav-user">
+    <strong>{{ current_user.name }}</strong>
+    <span style="font-size:.7rem;padding:2px 8px;border-radius:10px;font-weight:700;
+      {% if current_user.role == 'Administrator' %}background:#e65100;color:#fff;
+      {% else %}background:#2e86de;color:#fff;{% endif %}">
+      {{ current_user.role }}
+    </span>
+    <span class="sep">|</span>
+    <a href="{{ url_for('change_password') }}">Change Password</a>
+    <span class="sep">|</span>
+    <a href="{{ url_for('logout') }}">Sign Out</a>
+  </div>
+</nav>
+
+<div class="page">
+  <div style="display:flex;align-items:center;gap:14px;margin-bottom:20px">
+    <div class="page-title" style="margin:0">Email Templates</div>
+    <span class="count-badge">{{ emails|length }} template{% if emails|length != 1 %}s{% endif %}</span>
+  </div>
+
+  <!-- Filters -->
+  <form class="filters" method="get">
+    <div class="fg">
+      <label>Compliance</label>
+      <select name="compliance_standard">
+        <option value="">All</option>
+        {% for v in distinct.compliance_standards %}
+        <option {% if filters.compliance_standard == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fg">
+      <label>Region</label>
+      <select name="region">
+        <option value="">All</option>
+        {% for v in distinct.regions %}
+        <option {% if filters.region == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fg">
+      <label>Company Size</label>
+      <select name="company_size">
+        <option value="">All</option>
+        {% for v in distinct.company_sizes %}
+        <option {% if filters.company_size == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fg">
+      <label>Readiness</label>
+      <select name="readiness">
+        <option value="">All</option>
+        {% for v in distinct.readiness_vals %}
+        <option {% if filters.readiness == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fg">
+      <label>Email #</label>
+      <select name="email_number">
+        <option value="">All</option>
+        {% for v in distinct.email_numbers %}
+        <option value="{{ v }}" {% if filters.email_number == v|string %}selected{% endif %}>Email {{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn-filter">Filter</button>
+    <a href="{{ url_for('email_templates') }}" class="btn-reset">Reset</a>
+  </form>
+
+  <!-- Table -->
+  {% if emails %}
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:60px;text-align:center">#</th>
+          <th>Subject &amp; Preview</th>
+          <th>Tags</th>
+          <th style="width:120px">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for email in emails %}
+        <tr>
+          <td class="td-num">{{ email.email_number }}</td>
+          <td class="td-subject">
+            {{ email.subject or '(no subject)' }}
+            <div class="preview">{{ email.body[:120] | replace('\n',' ') }}…</div>
+          </td>
+          <td>
+            <span class="tag std">{{ email.compliance_standard }}</span>
+            <span class="tag reg">{{ email.region }}</span>
+            <span class="tag sz">{{ email.company_size }}</span>
+            <span class="tag {% if email.readiness == 'Ready' %}rdy{% else %}nrdy{% endif %}">{{ email.readiness }}</span>
+          </td>
+          <td>
+            <button class="btn-edit" data-id="{{ email.id }}" onclick="openEditor({{ email.id }})">
+              &#9998; Edit
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="no-results">No templates match the selected filters.</div>
+  {% endif %}
+</div>
+
+<!-- WYSIWYG Editor Modal -->
+<div id="tplOverlay">
+  <div id="tplModal">
+    <div class="modal-head">
+      <div>
+        <h3>&#9998; Edit Email Template</h3>
+        <div class="modal-meta" id="tplMeta"></div>
+      </div>
+      <button class="modal-close" onclick="closeEditor()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div>
+        <label>Subject</label>
+        <input type="text" id="tplSubject" placeholder="Email subject…" />
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#4a5568;cursor:pointer;user-select:none;padding:6px 0;">
+        <input type="checkbox" id="tplAttachProposal" checked
+               style="accent-color:#2e86de;width:15px;height:15px;cursor:pointer;flex-shrink:0;">
+        Attach proposal to emails using this template
+      </label>
+      <div>
+        <label>Body</label>
+        <div id="tplEditor"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-cancel" onclick="closeEditor()">Cancel</button>
+      <button class="btn-save-tpl" id="saveBtn" onclick="saveTemplate()">Save Template</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<script>
+  var quill = null;
+  try {
+    quill = new Quill('#tplEditor', {
+      theme: 'snow',
+      modules: {
+        toolbar: [
+          [{ header: [1, 2, 3, false] }],
+          ['bold', 'italic', 'underline'],
+          [{ list: 'ordered' }, { list: 'bullet' }],
+          [{ indent: '-1' }, { indent: '+1' }],
+          ['link'],
+          ['clean']
+        ]
+      }
+    });
+  } catch(e) {
+    console.warn('Quill failed to init:', e);
+  }
+
+  var _emailId = null;
+
+  function _setEditorBody(html) {
+    if (quill) {
+      quill.root.innerHTML = html || '';
+    } else {
+      var ta = document.getElementById('tplEditorFallback');
+      if (ta) ta.value = html || '';
+    }
+  }
+
+  function _getEditorBody() {
+    if (quill) return quill.root.innerHTML.trimEnd();
+    var ta = document.getElementById('tplEditorFallback');
+    return ta ? ta.value.trim() : '';
+  }
+
+  function openEditor(id) {
+    var overlay = document.getElementById('tplOverlay');
+    var btn = document.querySelector('.btn-edit[data-id="' + id + '"]');
+    if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
+
+    fetch('/emails/' + id + '/template')
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d.ok) { alert('Could not load template'); return; }
+        var tpl = d.template;
+        _emailId = id;
+        document.getElementById('tplSubject').value = tpl.subject || '';
+        document.getElementById('tplAttachProposal').checked = (tpl.attach_proposal !== 0);
+        _setEditorBody(tpl.body || '');
+        document.getElementById('tplMeta').innerHTML =
+          'Email ' + tpl.email_number + ' &middot; ' + (tpl.compliance_standard || '') +
+          ' &middot; ' + (tpl.region || '') + ' &middot; ' + (tpl.company_size || '') +
+          ' &middot; ' + (tpl.readiness || '');
+        overlay.style.display = 'flex';
+      })
+      .catch(function(e) { alert('Network error loading template'); console.error(e); })
+      .finally(function() {
+        if (btn) { btn.disabled = false; btn.textContent = '✎ Edit'; }
+      });
+  }
+
+  function closeEditor() {
+    document.getElementById('tplOverlay').style.display = 'none';
+    _emailId = null;
+  }
+
+  function saveTemplate() {
+    if (!_emailId) return;
+    var subject        = document.getElementById('tplSubject').value.trim();
+    var body           = _getEditorBody();
+    var attachProposal = document.getElementById('tplAttachProposal').checked;
+    var btn            = document.getElementById('saveBtn');
+    btn.disabled = true; btn.textContent = 'Saving…';
+
+    fetch('/emails/' + _emailId + '/template', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: subject, body: body, attach_proposal: attachProposal })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.ok) {
+        var row = document.querySelector('.btn-edit[data-id="' + _emailId + '"]').closest('tr');
+        if (row) {
+          row.querySelector('.td-subject').firstChild.textContent = subject || '(no subject)';
+          var preview = row.querySelector('.preview');
+          if (preview) preview.textContent = body.slice(0, 120).replace(/\n/g, ' ') + '…';
+        }
+        closeEditor();
+      } else {
+        alert('Save failed: ' + (d.error || 'unknown error'));
+      }
+    })
+    .catch(function() { alert('Network error. Please try again.'); })
+    .finally(function() { btn.disabled = false; btn.textContent = 'Save Template'; });
+  }
+
+  document.getElementById('tplOverlay').addEventListener('click', function(e) {
+    if (e.target === document.getElementById('tplOverlay')) closeEditor();
+  });
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeEditor(); });
+
+  // Auto-open editor if ?edit=<id> was passed (e.g. from Email Curator page)
+  var _autoEditId = {{ edit_id | tojson }};
+  if (_autoEditId) {
+    openEditor(parseInt(_autoEditId, 10));
+  }
+</script>
+
+</body>
+</html>

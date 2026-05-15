@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Variables — Email Playlist Curator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --nav-bg: #1e2a3a; --accent: #2e86de; --accent-h: #1a6bbf;
+      --bg: #f4f6f9; --card-bg: #fff; --border: #dce3ec;
+      --text: #2d3748; --muted: #718096;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+           background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Top nav ── */
+    .topnav { background: var(--nav-bg); height: 52px; display: flex; align-items: center;
+              padding: 0 24px; gap: 24px; position: sticky; top: 0; z-index: 50; }
+    .topnav-brand { font-size: .9rem; font-weight: 700; color: #fff; white-space: nowrap; }
+    .topnav-links { display: flex; gap: 4px; flex: 1; }
+    .topnav-links a { color: #8fadc8; text-decoration: none; font-size: .82rem; font-weight: 600;
+                      padding: 6px 14px; border-radius: 6px; transition: background .15s, color .15s; }
+    .topnav-links a:hover  { background: #253649; color: #fff; }
+    .topnav-links a.active { background: var(--accent); color: #fff; }
+    .topnav-user { display: flex; align-items: center; gap: 12px; font-size: .78rem;
+                   color: #8fadc8; white-space: nowrap; }
+    .topnav-user strong { color: #e2e8f0; }
+    .topnav-user a { color: #8fadc8; text-decoration: none; }
+    .topnav-user a:hover { color: #7eb8f7; }
+    .topnav-user .sep { color: #35495e; }
+
+    /* ── Layout ── */
+    .page { max-width: 900px; margin: 0 auto; padding: 32px 24px 60px; }
+    .page-header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+    .page-title { font-size: 1.3rem; font-weight: 700; color: #1a365d; }
+    .page-desc { font-size: .82rem; color: var(--muted); margin-top: 4px; }
+
+    /* ── Add variable card ── */
+    .add-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 22px 24px; margin-bottom: 28px;
+    }
+    .add-card h3 { font-size: .85rem; font-weight: 700; color: #1a365d;
+                   text-transform: uppercase; letter-spacing: .6px; margin-bottom: 16px; }
+    .add-form { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+    .fg { display: flex; flex-direction: column; gap: 5px; }
+    .fg label { font-size: .68rem; font-weight: 700; text-transform: uppercase;
+                letter-spacing: .7px; color: var(--muted); }
+    .fg input, .fg select {
+      padding: 8px 11px; border: 1px solid var(--border); border-radius: 6px;
+      background: #fff; font-size: .84rem; color: var(--text); outline: none;
+      transition: border-color .15s;
+    }
+    .fg input:focus, .fg select:focus { border-color: var(--accent); }
+    .fg-name { min-width: 200px; }
+    .fg-source { min-width: 140px; }
+    .fg-field { min-width: 220px; }
+    .btn-add {
+      padding: 8px 22px; border: none; border-radius: 6px;
+      background: var(--accent); color: #fff; font-size: .84rem;
+      font-weight: 700; cursor: pointer; transition: background .15s; white-space: nowrap;
+    }
+    .btn-add:hover { background: var(--accent-h); }
+
+    /* ── Preview chip ── */
+    .preview-chip {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px; background: #f0f7ff; border: 1px solid #b3d4f5;
+      border-radius: 6px; font-size: .8rem; color: #2e5fa3; font-weight: 700;
+      white-space: nowrap; align-self: flex-end;
+      min-width: 160px; justify-content: space-between;
+    }
+    .preview-chip .chip-label { color: var(--muted); font-weight: 400; font-size: .72rem; }
+
+    /* ── Error ── */
+    .alert-err {
+      background: #fdecea; border: 1px solid #f5c6cb; color: #7b1a1a;
+      padding: 10px 16px; border-radius: 7px; font-size: .83rem; margin-bottom: 18px;
+    }
+
+    /* ── Variables table ── */
+    .tbl-wrap { background: var(--card-bg); border: 1px solid var(--border);
+                border-radius: 10px; overflow: hidden; }
+    .tbl-header {
+      padding: 14px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: #f8fafc;
+    }
+    .tbl-header h3 { font-size: .85rem; font-weight: 700; color: #1a365d;
+                     text-transform: uppercase; letter-spacing: .6px; }
+    .count-badge { font-size: .75rem; font-weight: 700; background: #e8f0fb;
+                   color: #2e5fa3; padding: 3px 10px; border-radius: 20px; }
+
+    table { width: 100%; border-collapse: collapse; }
+    thead th { background: #f8fafc; padding: 10px 16px; text-align: left;
+               font-size: .68rem; font-weight: 700; text-transform: uppercase;
+               letter-spacing: .7px; color: var(--muted); border-bottom: 1px solid var(--border); }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #fafbfd; }
+    td { padding: 11px 16px; font-size: .84rem; vertical-align: middle; }
+
+    .td-placeholder {
+      font-family: 'Courier New', monospace; font-size: .8rem; font-weight: 700;
+      color: #5b21b6; background: #f3eeff; border: 1px solid #d8b8fc;
+      padding: 2px 8px; border-radius: 5px; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .copy-btn {
+      background: none; border: none; cursor: pointer; padding: 1px 4px;
+      color: #7c3aed; font-size: .75rem; border-radius: 3px; transition: background .12s;
+    }
+    .copy-btn:hover { background: #ede9fe; }
+    .copy-btn.copied { color: #16a34a; }
+
+    .source-badge {
+      display: inline-block; padding: 2px 9px; border-radius: 10px;
+      font-size: .7rem; font-weight: 700;
+    }
+    .source-lead { background: #e8f0fb; color: #2e5fa3; }
+    .source-user { background: #eaf5ea; color: #276127; }
+
+    .field-label { font-size: .82rem; color: var(--text); }
+
+    .btn-delete {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 12px; border: 1px solid #fca5a5; border-radius: 5px;
+      background: #fff0f0; color: #b91c1c; font-size: .73rem; font-weight: 700;
+      cursor: pointer; transition: background .12s; white-space: nowrap;
+    }
+    .btn-delete:hover { background: #fee2e2; }
+
+    .no-results { text-align: center; padding: 50px 0; color: var(--muted); font-size: .9rem; }
+
+    /* ── Field reference panel ── */
+    .ref-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 20px 24px; margin-top: 28px;
+    }
+    .ref-card h3 { font-size: .85rem; font-weight: 700; color: #1a365d;
+                   text-transform: uppercase; letter-spacing: .6px; margin-bottom: 14px; }
+    .ref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .ref-section h4 { font-size: .75rem; font-weight: 700; color: var(--muted);
+                      text-transform: uppercase; letter-spacing: .6px; margin-bottom: 8px; }
+    .ref-rows { display: flex; flex-direction: column; gap: 6px; }
+    .ref-row { display: flex; align-items: center; justify-content: space-between;
+               padding: 6px 10px; background: #f8fafc; border-radius: 6px;
+               font-size: .8rem; }
+    .ref-key { font-family: 'Courier New', monospace; color: #2e5fa3; font-weight: 700; }
+    .ref-desc { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="topnav-brand">Email Playlist Curator</div>
+  <div class="topnav-links">
+    <a href="{{ url_for('leads') }}">Leads</a>
+    <a href="{{ url_for('opportunities') }}">Opportunities</a>
+    <a href="{{ url_for('index') }}">Email Curator</a>
+    <a href="{{ url_for('email_templates') }}">Templates</a>
+    <a href="{{ url_for('variables_page') }}" class="active">Variables</a>
+    <a href="{{ url_for('profile') }}">Profile</a>
+    <a href="{{ url_for('bulk_upload_page') }}">Bulk Upload</a>
+  </div>
+  <div class="topnav-user">
+    <strong>{{ current_user.name }}</strong>
+    <span style="font-size:.7rem;padding:2px 8px;border-radius:10px;font-weight:700;
+      {% if current_user.role == 'Administrator' %}background:#e65100;color:#fff;
+      {% else %}background:#2e86de;color:#fff;{% endif %}">
+      {{ current_user.role }}
+    </span>
+    <span class="sep">|</span>
+    <a href="{{ url_for('change_password') }}">Change Password</a>
+    <span class="sep">|</span>
+    <a href="{{ url_for('logout') }}">Sign Out</a>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Variables</div>
+      <div class="page-desc">Map template placeholders like <code>{{ '{{' }}Company Name{{ '}}' }}</code> to lead or account manager fields.</div>
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="alert-err">{{ error }}</div>
+  {% endif %}
+
+  <!-- Add variable form -->
+  <div class="add-card">
+    <h3>Add / Update Variable</h3>
+    <form class="add-form" method="post" id="addForm">
+      <div class="fg fg-name">
+        <label>Variable Name</label>
+        <input type="text" name="name" id="varName" placeholder="e.g. Company Name"
+               required autocomplete="off" oninput="updatePreview()" />
+      </div>
+      <div class="fg fg-source">
+        <label>Source</label>
+        <select name="source" id="varSource" required onchange="updateFields()">
+          <option value="">— select —</option>
+          <option value="lead">Lead</option>
+          <option value="user">Account Manager</option>
+        </select>
+      </div>
+      <div class="fg fg-field">
+        <label>Field</label>
+        <select name="field" id="varField" required>
+          <option value="">— select source first —</option>
+        </select>
+      </div>
+      <div class="preview-chip" id="previewChip">
+        <span class="chip-label">Placeholder:</span>
+        <span id="previewText" style="font-family:'Courier New',monospace">{{ '{{' }}&hellip;{{ '}}' }}</span>
+      </div>
+      <button type="submit" class="btn-add">+ Add Variable</button>
+    </form>
+  </div>
+
+  <!-- Variables table -->
+  <div class="tbl-wrap">
+    <div class="tbl-header">
+      <h3>Defined Variables</h3>
+      <span class="count-badge">{{ variables|length }} variable{% if variables|length != 1 %}s{% endif %}</span>
+    </div>
+    {% if variables %}
+    <table>
+      <thead>
+        <tr>
+          <th>Placeholder</th>
+          <th>Source</th>
+          <th>Maps To</th>
+          <th style="width:90px">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in variables %}
+        <tr>
+          <td>
+            {% set ph = '{{' + v.name + '}}' %}
+            <span class="td-placeholder">
+              {{ ph }}
+              <button class="copy-btn" onclick='copyPlaceholder(this,{{ ph | tojson }})' title="Copy placeholder">&#128203;</button>
+            </span>
+          </td>
+          <td>
+            <span class="source-badge source-{{ v.source }}">
+              {% if v.source == 'lead' %}Lead{% else %}Account Manager{% endif %}
+            </span>
+          </td>
+          <td class="field-label">{{ FIELD_LABELS.get(v.field, v.field) }}</td>
+          <td>
+            <form method="post" action="{{ url_for('delete_variable', var_id=v.id) }}"
+                  onsubmit='return confirm("Delete variable " + {{ ph | tojson }} + " ?")'>
+              <button class="btn-delete" type="submit">&#10005; Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="no-results">No variables defined yet. Add one above.</div>
+    {% endif %}
+  </div>
+
+  <!-- Field reference -->
+  <div class="ref-card">
+    <h3>Available Fields</h3>
+    <div class="ref-grid">
+      <div class="ref-section">
+        <h4>Lead Fields</h4>
+        <div class="ref-rows">
+          <div class="ref-row"><span class="ref-key">company</span><span class="ref-desc">Company name</span></div>
+          <div class="ref-row"><span class="ref-key">lead_name</span><span class="ref-desc">Lead full name</span></div>
+          <div class="ref-row"><span class="ref-key">first_name</span><span class="ref-desc">Lead first name</span></div>
+          <div class="ref-row"><span class="ref-key">lead_email</span><span class="ref-desc">Lead email address</span></div>
+          <div class="ref-row"><span class="ref-key">proposal_url</span><span class="ref-desc">Proposal URL</span></div>
+          <div class="ref-row"><span class="ref-key">target_date</span><span class="ref-desc">Estimated target date</span></div>
+          <div class="ref-row"><span class="ref-key">revised_target_date</span><span class="ref-desc">Estimated target date + 15 calendar days</span></div>
+        </div>
+      </div>
+      <div class="ref-section">
+        <h4>Account Manager Fields</h4>
+        <div class="ref-rows">
+          <div class="ref-row"><span class="ref-key">name</span><span class="ref-desc">AM full name</span></div>
+          <div class="ref-row"><span class="ref-key">email</span><span class="ref-desc">AM email address</span></div>
+          <div class="ref-row"><span class="ref-key">calendar_link_text</span><span class="ref-desc">MS Booking link text</span></div>
+          <div class="ref-row"><span class="ref-key">calendar_link_url</span><span class="ref-desc">MS Booking link URL</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+{% raw %}
+  var LEAD_FIELDS = [
+    { value: 'company',       label: 'Company Name' },
+    { value: 'lead_name',     label: 'Lead Full Name' },
+    { value: 'first_name',    label: 'Lead First Name' },
+    { value: 'lead_email',    label: 'Lead Email' },
+    { value: 'proposal_url',    label: 'Proposal URL' },
+    { value: 'target_date',          label: 'Estimated Target Date' },
+    { value: 'revised_target_date', label: 'Revised Target Date (Est. Target + 15 days)' },
+  ];
+  var USER_FIELDS = [
+    { value: 'name',               label: 'AM Full Name' },
+    { value: 'email',              label: 'AM Email' },
+    { value: 'calendar_link_text', label: 'MS Booking Link Text' },
+    { value: 'calendar_link_url',  label: 'MS Booking Link URL' },
+  ];
+
+  function updateFields() {
+    var src = document.getElementById('varSource').value;
+    var sel = document.getElementById('varField');
+    sel.innerHTML = '';
+    var fields = src === 'lead' ? LEAD_FIELDS : src === 'user' ? USER_FIELDS : [];
+    if (!fields.length) {
+      sel.innerHTML = '<option value="">— select source first —</option>';
+      return;
+    }
+    fields.forEach(function(f) {
+      var opt = document.createElement('option');
+      opt.value = f.value; opt.textContent = f.label;
+      sel.appendChild(opt);
+    });
+  }
+
+  function updatePreview() {
+    var name = document.getElementById('varName').value.trim();
+    document.getElementById('previewText').textContent = name ? '{{' + name + '}}' : '{{…}}';
+  }
+
+  function copyPlaceholder(btn, text) {
+    navigator.clipboard.writeText(text).then(function() {
+      var orig = btn.innerHTML;
+      btn.innerHTML = '&#10003;';
+      btn.classList.add('copied');
+      setTimeout(function() { btn.innerHTML = orig; btn.classList.remove('copied'); }, 1400);
+    }).catch(function() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      var orig = btn.innerHTML;
+      btn.innerHTML = '&#10003;'; btn.classList.add('copied');
+      setTimeout(function() { btn.innerHTML = orig; btn.classList.remove('copied'); }, 1400);
+    });
+  }
+{% endraw %}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Email Playlist Curator</title>
+  <link rel="stylesheet" href="https://cdn.quilljs.com/1.3.7/quill.snow.css">
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --sidebar-bg: #1e2a3a;
+      --sidebar-text: #c8d6e5;
+      --sidebar-heading: #7eb8f7;
+      --accent: #2e86de;
+      --accent-hover: #1a6bbf;
+      --card-bg: #ffffff;
+      --card-border: #dce3ec;
+      --tag-bg: #e8f0fb;
+      --tag-text: #2e5fa3;
+      --body-text: #2d3748;
+      --muted: #718096;
+      --subject-color: #1a365d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--body-text);
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 280px;
+      min-width: 280px;
+      background: var(--sidebar-bg);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    #sidebar h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: .5px;
+      line-height: 1.3;
+    }
+
+    #sidebar .subtitle {
+      font-size: .75rem;
+      color: var(--sidebar-text);
+      margin-top: 4px;
+    }
+
+    #sidebar form { display: flex; flex-direction: column; gap: 14px; }
+
+    .filter-group label {
+      display: block;
+      font-size: .7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--sidebar-heading);
+      margin-bottom: 5px;
+    }
+
+    .filter-group select,
+    .filter-group input[type="text"],
+    .filter-group textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid #35495e;
+      background: #253649;
+      color: #e2e8f0;
+      font-size: .82rem;
+      outline: none;
+      transition: border-color .15s;
+    }
+
+    .filter-group textarea {
+      resize: vertical;
+      min-height: 90px;
+      font-family: inherit;
+      line-height: 1.45;
+    }
+
+    .filter-group select:focus,
+    .filter-group input:focus,
+    .filter-group textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .parsed-hint {
+      margin-top: 6px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: #0f2233;
+      border: 1px solid #2e4a63;
+      font-size: .72rem;
+      line-height: 1.6;
+      color: #a8c4db;
+      display: none;
+    }
+    .parsed-hint.visible { display: block; }
+    .parsed-hint .ph-row { display: flex; align-items: center; gap: 6px; }
+    .parsed-hint .ph-label { color: #5a8ab0; font-weight: 600; }
+    .parsed-hint .ph-val  { color: #7ee8a2; font-weight: 700; }
+    .parsed-hint .ph-val.warn { color: #f6c90e; }
+    .parsed-hint .ph-val.muted { color: #718096; }
+    .parsed-hint hr { border: none; border-top: 1px solid #2e4a63; margin: 5px 0; }
+
+    .filter-group select option { background: #253649; }
+
+    .btn-row { display: flex; gap: 8px; }
+
+    .btn {
+      flex: 1;
+      padding: 9px;
+      border: none;
+      border-radius: 6px;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-reset { background: #35495e; color: #c8d6e5; }
+    .btn-reset:hover { background: #425a72; }
+
+    /* ── Main ── */
+    #main {
+      flex: 1;
+      padding: 28px 32px;
+      overflow-y: auto;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+    }
+
+    .topbar h2 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--subject-color);
+    }
+
+    .count-badge {
+      background: var(--tag-bg);
+      color: var(--tag-text);
+      font-size: .78rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 20px;
+    }
+
+    /* ── Email cards ── */
+    .email-list { display: flex; flex-direction: column; gap: 16px; }
+
+    .email-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 20px 24px;
+      cursor: pointer;
+      transition: box-shadow .15s, transform .1s;
+    }
+    .email-card:hover {
+      box-shadow: 0 4px 18px rgba(0,0,0,.1);
+      transform: translateY(-1px);
+    }
+    .email-card.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(46,134,222,.25);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .email-number {
+      background: var(--accent);
+      color: #fff;
+      font-size: .72rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+
+    .email-subject {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--subject-color);
+      flex: 1;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .tag {
+      background: var(--tag-bg);
+      color: var(--tag-text);
+      font-size: .7rem;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
+    .tags-label   { font-size: .72rem; font-weight: 700; color: var(--muted);
+                    text-transform: uppercase; letter-spacing: .04em; margin-right: 2px; }
+    .tag.lead     { background: #eef2ff; color: #3730a3; }
+    .tag.standard { background: #fef9e7; color: #7d6608; }
+    .tag.region   { background: #eafaf1; color: #1a5e33; }
+    .tag.size     { background: #fdf2f8; color: #7b2d8b; }
+    .tag.ready    { background: #e8f8f5; color: #0e6655; }
+    .tag.notready { background: #fef5e7; color: #7d5a00; }
+
+    /* ── Sent toggle ── */
+    .sent-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+    .sent-wrap input[type="checkbox"] { display: none; }
+    .sent-track {
+      width: 36px; height: 20px; border-radius: 10px;
+      background: #cbd5e0; position: relative; transition: background .2s;
+      flex-shrink: 0;
+    }
+    .sent-track::after {
+      content: ''; position: absolute; top: 3px; left: 3px;
+      width: 14px; height: 14px; border-radius: 50%; background: #fff;
+      transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    }
+    .sent-wrap input:checked ~ .sent-track { background: #38a169; }
+    .sent-wrap input:checked ~ .sent-track::after { transform: translateX(16px); }
+    .sent-lbl { font-size: .72rem; font-weight: 700; color: #a0aec0; transition: color .2s; }
+    .sent-wrap input:checked ~ .sent-lbl { color: #38a169; }
+    .sent-wrap.saving { opacity: .6; pointer-events: none; }
+
+    /* ── Date badges (Sent On / Due On) ── */
+    .date-badges {
+      display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+      margin-top: 4px; margin-bottom: 8px;
+    }
+    .date-badge {
+      font-size: .68rem; font-weight: 600; border-radius: 5px;
+      padding: 2px 7px; white-space: nowrap;
+    }
+    .date-badge.sent  { background: #e8f8f5; color: #0e6655; border: 1px solid #a2d9ce; }
+    .date-badge.due   { background: #fdf2f8; color: #7b2d8b; border: 1px solid #d7bde2; }
+    .date-badge.overdue { background: #fdedec; color: #922b21; border: 1px solid #f1948a; }
+    .due-edit-btn {
+      background: none; border: none; cursor: pointer; padding: 0 3px;
+      color: var(--muted); font-size: .72rem; line-height: 1;
+      opacity: .6; transition: opacity .12s;
+    }
+    .due-edit-btn:hover { opacity: 1; }
+    .due-date-picker {
+      display: none; align-items: center; gap: 6px; flex-wrap: nowrap;
+    }
+    .due-date-picker input[type=date] {
+      font-size: .72rem; padding: 2px 6px; border: 1px solid var(--border);
+      border-radius: 5px; outline: none; font-family: inherit;
+    }
+    .due-date-picker input[type=date]:focus { border-color: var(--accent); }
+    .due-date-picker .dp-save {
+      background: var(--accent); color: #fff; border: none; border-radius: 5px;
+      padding: 2px 8px; font-size: .72rem; font-weight: 700; cursor: pointer;
+    }
+    .due-date-picker .dp-cancel {
+      background: none; border: 1px solid var(--border); border-radius: 5px;
+      padding: 2px 8px; font-size: .72rem; cursor: pointer; color: var(--muted);
+    }
+
+    .outlook-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 12px;
+      border: 1px solid #b3d4f5;
+      border-radius: 5px;
+      background: #e8f0fb;
+      color: #2e5fa3;
+      font-size: .74rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .12s;
+      flex-shrink: 0;
+    }
+    .outlook-btn:hover { background: #d0e4f7; }
+
+    .slots-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 12px;
+      border: 1px solid #b8ddb8;
+      border-radius: 5px;
+      background: #eaf5ea;
+      color: #276127;
+      font-size: .74rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .12s;
+      flex-shrink: 0;
+    }
+    .slots-btn:hover { background: #d4edda; }
+    .slots-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+    .edit-tpl-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 12px; border: 1px solid #c9b8f5; border-radius: 5px;
+      background: #f3eeff; color: #5b21b6; font-size: .74rem; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: background .12s; flex-shrink: 0;
+    }
+    .edit-tpl-btn:hover { background: #e9d8fd; }
+
+    /* ── Template editor modal ── */
+    #tplOverlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45);
+      z-index: 200; align-items: center; justify-content: center;
+    }
+    #tplOverlay.open { display: flex; }
+    #tplModal {
+      background: #fff; border-radius: 12px; width: 780px; max-width: 95vw;
+      max-height: 90vh; display: flex; flex-direction: column;
+      box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden;
+    }
+    #tplModal .modal-head {
+      padding: 16px 24px; border-bottom: 1px solid #dce3ec;
+      display: flex; align-items: center; justify-content: space-between;
+      background: #f8fafc;
+    }
+    #tplModal .modal-head h3 { font-size: .95rem; font-weight: 700; color: #1a365d; }
+    #tplModal .modal-close {
+      background: none; border: none; font-size: 1.3rem; cursor: pointer;
+      color: #718096; line-height: 1;
+    }
+    #tplModal .modal-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; flex: 1; }
+    #tplSubjectRow label { font-size: .7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .7px; color: #718096; display: block; margin-bottom: 5px; }
+    #tplSubject {
+      width: 100%; padding: 9px 12px; border: 1px solid #dce3ec; border-radius: 7px;
+      font-size: .88rem; color: #2d3748; outline: none; transition: border-color .15s;
+    }
+    #tplSubject:focus { border-color: #2e86de; }
+    #tplBodyLabel { font-size: .7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .7px; color: #718096; }
+    #tplEditor { height: 340px; font-size: .88rem; line-height: 1.7; }
+    #tplModal .modal-foot {
+      padding: 14px 24px; border-top: 1px solid #dce3ec; display: flex;
+      justify-content: flex-end; gap: 10px; background: #f8fafc;
+    }
+    .btn-cancel {
+      padding: 8px 20px; border: 1px solid #dce3ec; border-radius: 7px;
+      background: #fff; color: #718096; font-size: .85rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-save-tpl {
+      padding: 8px 24px; border: none; border-radius: 7px;
+      background: #2e86de; color: #fff; font-size: .85rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-save-tpl:disabled { opacity: .55; cursor: not-allowed; }
+
+    /* ── Send Email button ── */
+    .compose-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 12px; border: 1px solid #86c5a5; border-radius: 5px;
+      background: #eaf5f0; color: #1a6b45; font-size: .74rem; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: background .12s; flex-shrink: 0;
+    }
+    .compose-btn:hover    { background: #d0edde; }
+    .compose-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+    /* ── Compose email modal ── */
+    #composeOverlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5);
+      z-index: 300; align-items: flex-start; justify-content: center; padding-top: 40px;
+    }
+    #composeOverlay.open { display: flex; }
+    #composeModal {
+      background: #fff; border-radius: 12px; width: 860px; max-width: 96vw;
+      max-height: 88vh; display: flex; flex-direction: column;
+      box-shadow: 0 24px 64px rgba(0,0,0,.28); overflow: hidden;
+    }
+    #composeModal .cm-head {
+      padding: 14px 20px; border-bottom: 1px solid #dce3ec;
+      display: flex; align-items: center; justify-content: space-between;
+      background: #f8fafc; flex-shrink: 0;
+    }
+    #composeModal .cm-head h3 { font-size: .92rem; font-weight: 700; color: #1a365d; }
+    #composeModal .cm-close {
+      background: none; border: none; font-size: 1.3rem; cursor: pointer;
+      color: #718096; line-height: 1; padding: 2px 6px;
+    }
+    #composeModal .cm-close:hover { color: #2d3748; }
+    #composeModal .cm-body {
+      padding: 16px 20px; display: flex; flex-direction: column; gap: 8px;
+      overflow-y: auto; flex: 1;
+    }
+    .cm-field {
+      display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px;
+      border-bottom: 1px solid #f0f4f8; padding-bottom: 7px;
+    }
+    .cm-field:last-of-type { border-bottom: none; }
+    .cm-field label {
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .7px; color: #a0aec0; text-align: right;
+    }
+    .cm-field input {
+      width: 100%; padding: 5px 8px; border: none; border-radius: 4px;
+      font-size: .84rem; color: #2d3748; outline: none; background: transparent;
+      transition: background .12s;
+    }
+    .cm-field input:focus { background: #f0f7ff; border-radius: 4px; }
+    .cm-field input[readonly] { color: #718096; cursor: default; }
+    #composeEditorWrap {
+      border: 1px solid #dce3ec; border-radius: 8px; overflow: hidden;
+      margin-top: 4px; flex: 1; display: flex; flex-direction: column;
+    }
+    #composeEditorWrap .ql-toolbar { border: none; border-bottom: 1px solid #dce3ec; flex-shrink: 0; }
+    #composeEditorWrap .ql-container { border: none; flex: 1; }
+    #composeEditor { height: 300px; }
+    #composeEditor .ql-editor {
+      font-family: Aptos, 'Aptos Body', Calibri, sans-serif;
+      font-size: 11pt;
+      line-height: 1.5;
+    }
+    #composeEditor .ql-editor p { margin: 0; padding: 0; }
+    #composeModal .cm-foot {
+      padding: 12px 20px; border-top: 1px solid #dce3ec;
+      display: flex; align-items: center; justify-content: space-between;
+      background: #f8fafc; flex-shrink: 0; gap: 10px;
+    }
+    #composeModal .cm-foot-left { font-size: .75rem; color: #718096; }
+    #composeModal .cm-foot-right { display: flex; gap: 10px; }
+    .btn-compose-send {
+      padding: 8px 24px; border: none; border-radius: 7px;
+      background: #2e86de; color: #fff; font-size: .85rem; font-weight: 700; cursor: pointer;
+      transition: background .12s;
+    }
+    .btn-compose-send:hover    { background: #1a6bbf; }
+    .btn-compose-send:disabled { opacity: .55; cursor: not-allowed; }
+
+    .email-body-preview {
+      font-size: .84rem;
+      color: var(--muted);
+      line-height: 1.55;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* ── Expanded body ── */
+    .email-body-full {
+      display: none;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--card-border);
+      font-size: .88rem;
+      line-height: 1.7;
+      color: var(--body-text);
+      white-space: pre-wrap;
+    }
+    .email-card.active .email-body-full  { display: block; }
+    .email-card.active .email-body-preview { display: none; }
+
+    .no-results {
+      text-align: center;
+      color: var(--muted);
+      padding: 60px 0;
+      font-size: .95rem;
+    }
+
+    /* ── Lead Info panel ── */
+    .lead-info-panel {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin-bottom: 22px;
+    }
+
+    .lead-info-title {
+      font-size: .7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .lead-info-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .li-group label {
+      display: block;
+      font-size: .7rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .li-group input {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--card-border);
+      background: var(--bg);
+      color: var(--body-text);
+      font-size: .82rem;
+      outline: none;
+      transition: border-color .15s;
+    }
+
+    .li-group input:focus { border-color: var(--accent); }
+
+    /* ── User bar ── */
+    .user-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: #162130;
+      border-radius: 8px;
+      border: 1px solid #2a3f55;
+      margin-top: auto;
+    }
+
+    .user-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #2e86de;
+      color: #fff;
+      font-size: .85rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .user-info { flex: 1; min-width: 0; }
+
+    .user-name {
+      font-size: .78rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-email {
+      font-size: .65rem;
+      color: #5a8ab0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+    .user-actions a {
+      color: #5a8ab0;
+      text-decoration: none;
+      font-size: 1rem;
+      line-height: 1;
+      transition: color .15s;
+    }
+    .user-actions a:hover { color: #7eb8f7; }
+
+    /* scrollbar cosmetics */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #c1cdd9; border-radius: 10px; }
+  </style>
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<aside id="sidebar">
+  <div>
+    <h1>Email Playlist Curator</h1>
+    <p class="subtitle">Filter emails by campaign parameters</p>
+    <a href="{{ url_for('email_templates') }}"
+       style="display:inline-block;margin-top:4px;font-size:.72rem;font-weight:600;
+              color:#7eb8f7;text-decoration:none;">&#128196; Templates</a>
+    <a href="{{ url_for('variables_page') }}"
+       style="display:inline-block;margin-top:4px;font-size:.72rem;font-weight:600;
+              color:#7eb8f7;text-decoration:none;">&#123;&#123;&#125;&#125; Variables</a>
+    <a href="{{ url_for('calendar_page') }}"
+       style="display:inline-block;margin-top:4px;font-size:.72rem;font-weight:600;
+              color:#7eb8f7;text-decoration:none;">&#128197; Calendar</a>
+    <a href="{{ url_for('leads') }}"
+       style="display:inline-block;margin-top:10px;font-size:.72rem;font-weight:600;
+              color:#7eb8f7;text-decoration:none;">&#8592; Back to Leads</a>
+  </div>
+
+  <form method="get" action="/" id="filterForm">
+    <div class="filter-group">
+      <label>Lead Summary</label>
+      <textarea id="leadSummary" name="lead_summary"
+                placeholder="Paste lead summary here…&#10;e.g. Requirement Ready: 74.67%, Assets: Less than 50, Employees: 26 to 100">{{ selected.lead_summary }}</textarea>
+      <div class="parsed-hint" id="parsedHint"></div>
+    </div>
+
+    <div class="filter-group">
+      <label>Lead Category</label>
+      <select name="lead_category">
+        <option value="">All</option>
+        {% for v in filters.lead_categories %}
+        <option value="{{ v }}" {% if selected.lead_category == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Compliance Standard</label>
+      <select name="compliance_standard">
+        <option value="">All</option>
+        {% for v in filters.compliance_standards %}
+        <option value="{{ v }}" {% if selected.compliance_standard == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Region</label>
+      <select name="region">
+        <option value="">All</option>
+        {% for v in filters.regions %}
+        <option value="{{ v }}" {% if selected.region == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Company Size</label>
+      <select name="company_size">
+        <option value="">All</option>
+        {% for v in filters.company_sizes %}
+        <option value="{{ v }}" {% if selected.company_size == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Readiness</label>
+      <select name="readiness">
+        <option value="">All</option>
+        {% for v in filters.readiness_values %}
+        <option value="{{ v }}" {% if selected.readiness == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Connection Status</label>
+      <select name="connection_status">
+        <option value="">All</option>
+        {% for v in filters.connection_statuses %}
+        <option value="{{ v }}" {% if selected.connection_status == v %}selected{% endif %}>{{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Email Number</label>
+      <select name="email_number">
+        <option value="">All</option>
+        {% for v in filters.email_numbers %}
+        <option value="{{ v }}" {% if selected.email_number == v|string %}selected{% endif %}>Email {{ v }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Search Text</label>
+      <input type="text" name="search" placeholder="Subject or body…"
+             value="{{ selected.search }}" />
+    </div>
+
+    <input type="hidden" name="target_date" value="{{ selected.target_date }}" />
+    <input type="hidden" name="lead_id"    value="{{ selected.lead_id }}" />
+
+    <div class="btn-row">
+      <button type="submit" class="btn btn-primary">Apply</button>
+      <a href="/" class="btn btn-reset" style="text-align:center;text-decoration:none;">Reset</a>
+    </div>
+  </form>
+
+  <div class="user-bar">
+    <div class="user-avatar">{{ current_user.name[0].upper() }}</div>
+    <div class="user-info">
+      <div class="user-name">{{ current_user.name }}</div>
+      <div class="user-email">{{ current_user.email }}</div>
+    </div>
+    <div class="user-actions">
+      <a href="{{ url_for('profile') }}" title="Profile &amp; work hours">&#128100;</a>
+    <a href="{{ url_for('bulk_upload_page') }}">Bulk Upload</a>
+      <a href="{{ url_for('change_password') }}" title="Change password">&#9998;</a>
+      <a href="{{ url_for('logout') }}" title="Sign out">&#8594;</a>
+    </div>
+  </div>
+</aside>
+
+<!-- ── Main content ── -->
+<main id="main">
+
+  <!-- Lead Info panel -->
+  <div class="lead-info-panel">
+    <div class="lead-info-title">Lead Info</div>
+    <div class="lead-info-grid">
+      <div class="li-group">
+        <label for="li_name">Lead Name</label>
+        <input id="li_name" type="text" name="lead_name" form="filterForm"
+               placeholder="e.g. John Smith" value="{{ selected.lead_name }}" />
+      </div>
+      <div class="li-group">
+        <label for="li_company">Company</label>
+        <input id="li_company" type="text" name="company" form="filterForm"
+               placeholder="e.g. Acme Corp" value="{{ selected.company }}" />
+      </div>
+      <div class="li-group">
+        <label for="li_email">Email</label>
+        <input id="li_email" type="text" name="lead_email" form="filterForm"
+               placeholder="e.g. john@acme.com" value="{{ selected.lead_email }}" />
+      </div>
+      <div class="li-group">
+        <label for="li_url">Proposal URL</label>
+        <input id="li_url" type="text" name="proposal_url" form="filterForm"
+               placeholder="https://…" value="{{ selected.proposal_url }}" />
+      </div>
+    </div>
+  </div>
+
+  <div class="topbar">
+    <h2>Email Templates</h2>
+    <span class="count-badge">{{ total }} result{% if total != 1 %}s{% endif %}</span>
+  </div>
+
+  {% if emails %}
+  <div class="email-list">
+    {% for email in emails %}
+    {% set sched = email_schedule.get(email.email_number, {}) %}
+    <div class="email-card" onclick="toggle(this)"
+         data-email-id="{{ email.id }}"
+         data-email-number="{{ email.email_number }}"
+         data-lead-id="{{ selected.lead_id or '' }}"
+         data-am="{% if email.id in sent_emails %}{{ sent_emails[email.id] }}{% else %}{{ current_am }}{% endif %}"
+         data-std="{{ email.compliance_standard }}"
+         data-region="{{ email.region }}"
+         data-size="{{ email.company_size }}"
+         data-readiness="{{ email.readiness }}"
+         data-sent-on="{{ sched.get('sent_on', '') }}"
+         data-due-on="{{ sched.get('due_on', '') }}"
+         data-attach-proposal="{{ 0 if email.attach_proposal == 0 else 1 }}">
+      <div class="card-header">
+        <span class="email-subject">{{ email.subject or '(no subject)' }}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+          <span class="email-number">Email {{ email.email_number }}</span>
+          {% if email.email_number in [1, 2] %}
+          <button class="slots-btn" onclick="suggestTimes(this,event)" title="Load/refresh time suggestions">
+            &#128197; Suggest Times
+          </button>
+          {% endif %}
+          <button class="outlook-btn" onclick="copyEmail(this,event)" title="Copy email to clipboard">
+            &#128203; Copy Email
+          </button>
+          <button class="compose-btn" onclick="sendEmailBtnClick(this,event)" title="Compose and send email">
+            &#9993;&nbsp;Send Email
+          </button>
+          <button class="edit-tpl-btn" onclick="editTemplate(this,event)" title="Edit this email template">
+            &#9998; Edit Template
+          </button>
+          {% if selected.lead_id %}
+          <label class="sent-wrap" onclick="event.stopPropagation()" title="Mark as sent">
+            <input type="checkbox" class="sent-cb"
+                   data-lead-id="{{ selected.lead_id }}"
+                   data-email-id="{{ email.id }}"
+                   {% if email.id in sent_emails %}checked{% endif %}>
+            <span class="sent-track"></span>
+            <span class="sent-lbl">{% if email.id in sent_emails %}Sent{% else %}Not Sent{% endif %}</span>
+          </label>
+          {% endif %}
+        </div>
+      </div>
+      {% if selected.lead_id %}
+      <div class="date-badges" id="dates-{{ email.id }}">
+        {% if sched.get('sent_on') %}
+        <span class="date-badge sent">&#10003; Sent On: &nbsp;{{ sched.sent_on }}</span>
+        {% endif %}
+        {% if sched.get('due_on') %}
+        <span class="date-badge {% if sched.due_on < today_str %}overdue{% else %}due{% endif %}">
+          &#128197; Due On: &nbsp;{{ sched.due_on }}
+        </span>
+        {% endif %}
+      </div>
+      {% endif %}
+      <div class="tags">
+        <span class="tags-label">Tags:</span>
+        <span class="tag lead">{{ email.lead_category }}</span>
+        <span class="tag standard">{{ email.compliance_standard }}</span>
+        <span class="tag region">{{ email.region }}</span>
+        <span class="tag size">{{ email.company_size }}</span>
+        <span class="tag {% if email.readiness == 'Ready' %}ready{% else %}notready{% endif %}">{{ email.readiness }}</span>
+      </div>
+      <div class="email-body-preview">{{ email.body | safe }}</div>
+      <div class="email-body-full">{{ email.body | safe }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="no-results">
+    No emails match the selected filters. Try adjusting your selection.
+  </div>
+  {% endif %}
+</main>
+
+<script>
+  /* ── card expand/collapse ── */
+  function toggle(card) {
+    const wasActive = card.classList.contains('active');
+    document.querySelectorAll('.email-card.active').forEach(c => c.classList.remove('active'));
+    if (!wasActive) card.classList.add('active');
+  }
+
+  /* ── Collect current variable values for freezing ── */
+  function _collectFrozenVars() {
+    const co = (document.getElementById('li_company').value || '').trim();
+    const ln = (document.getElementById('li_name').value || '').trim();
+    const fn = ln.split(/\s+/)[0] || '';
+    const le = (document.getElementById('li_email').value || '').trim();
+    const lu = (document.getElementById('li_url').value || '').trim();
+    const ds = fmtDate('{{ selected.target_date }}');
+    const rds = (() => { const raw = '{{ selected.target_date }}'; if (!raw) return ''; const d = new Date(raw + 'T00:00:00'); d.setDate(d.getDate() + 15); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); })();
+    const out = {};
+    for (const v of variableDefs) {
+      let value = '';
+      if (v.source === 'lead') {
+        if      (v.field === 'company')              value = co;
+        else if (v.field === 'lead_name')            value = ln;
+        else if (v.field === 'first_name')           value = fn;
+        else if (v.field === 'lead_email')           value = le;
+        else if (v.field === 'proposal_url')         value = lu;
+        else if (v.field === 'target_date')          value = ds;
+        else if (v.field === 'revised_target_date')  value = rds;
+      } else if (v.source === 'user') {
+        if      (v.field === 'name')               value = currentAM;
+        else if (v.field === 'email')              value = currentUserEmail;
+        else if (v.field === 'calendar_link_text') value = currentBookingText;
+        else if (v.field === 'calendar_link_url')  value = currentBookingUrl;
+      }
+      out[v.name] = value;
+    }
+    return out;
+  }
+
+  /* ── Sent toggle ── */
+  document.addEventListener('change', function(e) {
+    const cb = e.target;
+    if (!cb.classList.contains('sent-cb')) return;
+    const wrap    = cb.closest('.sent-wrap');
+    const lbl     = wrap.querySelector('.sent-lbl');
+    const card    = cb.closest('.email-card');
+    const leadId  = cb.dataset.leadId;
+    const emailId = cb.dataset.emailId;
+    wrap.classList.add('saving');
+
+    const body = cb.checked ? { frozen_vars: _collectFrozenVars() } : {};
+
+    fetch(`/leads/${leadId}/emails/${emailId}/toggle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        if (!ok) {
+          console.error('Toggle server error:', d);
+          showToast('Error: ' + (d.error || 'Server error'), 5000);
+          cb.checked = !cb.checked;
+          lbl.textContent = cb.checked ? 'Sent' : 'Not Sent';
+          return;
+        }
+        if (d.sent !== cb.checked) cb.checked = d.sent;
+        lbl.textContent = d.sent ? 'Sent' : 'Not Sent';
+        card.dataset.am = d.sent ? (d.account_manager || currentAM) : currentAM;
+        const eid = cb.dataset.emailId;
+        if (d.sent) {
+          if (d.meeting_slots) sentSlots[eid] = d.meeting_slots;
+          if (d.booking_link_text || d.booking_link_url) {
+            sentBooking[eid] = { text: d.booking_link_text || '', url: d.booking_link_url || '' };
+          }
+          sentFrozenVars[eid] = d.frozen_vars || {};
+        } else {
+          delete sentSlots[eid];
+          delete sentBooking[eid];
+          delete sentFrozenVars[eid];
+        }
+        if (d.schedule) {
+          emailSchedule = d.schedule;
+          refreshAllDateBadges(emailSchedule);
+        }
+        try { applyCardSubstitutions(card); } catch(e) { console.error('applyCardSubstitutions error:', e); }
+      })
+      .catch(err => {
+        console.error('Toggle fetch error:', err);
+        showToast('Network error: could not update sent status', 4000);
+        cb.checked = !cb.checked;
+        lbl.textContent = cb.checked ? 'Sent' : 'Not Sent';
+      })
+      .finally(() => wrap.classList.remove('saving'));
+  });
+
+  /* ── Edit Template (navigate to Templates page with editor open) ── */
+  function editTemplate(btn, e) {
+    e.stopPropagation();
+    const card = btn.closest('.email-card');
+    const id   = card.dataset.emailId;
+    const params = new URLSearchParams({
+      edit:                 id,
+      compliance_standard:  card.dataset.std      || '',
+      region:               card.dataset.region    || '',
+      company_size:         card.dataset.size      || '',
+      readiness:            card.dataset.readiness || '',
+      email_number:         card.dataset.emailNumber || '',
+    });
+    window.location.href = '/email-templates?' + params.toString();
+  }
+
+  /* ── Toast notification ── */
+  function showToast(msg, duration) {
+    const t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;' +
+      'background:#1e2a3a;color:#fff;padding:13px 18px;border-radius:9px;' +
+      'font-size:.82rem;line-height:1.5;max-width:340px;' +
+      'box-shadow:0 6px 20px rgba(0,0,0,.3);transition:opacity .4s';
+    document.body.appendChild(t);
+    setTimeout(() => {
+      t.style.opacity = '0';
+      setTimeout(() => t.parentNode && t.parentNode.removeChild(t), 420);
+    }, duration || 5000);
+  }
+
+  /* ── Send Email button — loads slots then opens compose modal ── */
+  function sendEmailBtnClick(btn, e) {
+    e.stopPropagation();
+    const card     = btn.closest('.email-card');
+    const emailNum = parseInt(card.dataset.emailNumber || 0);
+    // For email 1 & 2, auto-fetch slots if not already loaded
+    const needSlots = (emailNum === 1 || emailNum === 2) && !card.dataset.slots;
+    if (needSlots) {
+      btn.disabled = true;
+      btn.textContent = 'Loading…';
+      loadSlots().then(() => {
+        btn.disabled = false;
+        btn.innerHTML = '&#9993;&nbsp;Send Email';
+        if (_slotsResult && _slotsResult.linked) {
+          card.dataset.slots = _slotsResult.slots_text || '';
+          applyCardSubstitutions(card);
+        }
+        openComposeModal(card);
+      }).catch(() => {
+        btn.disabled = false;
+        btn.innerHTML = '&#9993;&nbsp;Send Email';
+        openComposeModal(card);
+      });
+    } else {
+      openComposeModal(card);
+    }
+  }
+
+  function openComposeModal(card) {
+    _composeCard = card;
+    const to      = (document.getElementById('li_email').value || '').trim();
+    const ccParts = [bdrEmail, leadCcEmails].filter(Boolean);
+    const cc      = ccParts.join('; ');
+    const bcc     = currentSalesforceId || '';
+    const propUrl = (document.getElementById('li_url').value || '').trim();
+    const subject = card.querySelector('.email-subject').textContent.trim();
+    let body = (card.dataset.renderedBody || card.querySelector('.email-body-full').innerHTML).trim();
+    if (currentSignature) {
+      body += '<br><br><hr style="border:none;border-top:1px solid #dce3ec;margin:12px 0;">'
+            + currentSignature;
+    }
+
+    document.getElementById('cmFrom').value    = currentWorkEmail || '';
+    document.getElementById('cmTo').value      = to;
+    document.getElementById('cmCc').value      = cc;
+    document.getElementById('cmBcc').value     = bcc;
+    document.getElementById('cmSubject').value = subject;
+
+    composeQuill.clipboard.dangerouslyPasteHTML(body);
+
+    // Show proposal attach note based on template setting
+    const attachNote = document.getElementById('cmAttachNote');
+    const willAttach = (card.dataset.attachProposal !== '0');
+    if (propUrl && willAttach) {
+      const fname = propUrl.split('/').pop() || 'proposal';
+      attachNote.innerHTML = '&#128206;&nbsp;Attaching: <strong>' + fname + '</strong>';
+    } else {
+      attachNote.textContent = '';
+    }
+
+    document.getElementById('composeOverlay').classList.add('open');
+    if (!to) document.getElementById('cmTo').focus();
+  }
+
+  function closeComposeModal() {
+    document.getElementById('composeOverlay').classList.remove('open');
+    _composeCard = null;
+    composeQuill.setContents([]);
+    document.getElementById('cmAttachNote').textContent = '';
+  }
+
+  function sendEmail() {
+    const from     = document.getElementById('cmFrom').value.trim();
+    const to       = document.getElementById('cmTo').value.trim();
+    const cc       = document.getElementById('cmCc').value.trim();
+    const bcc      = document.getElementById('cmBcc').value.trim();
+    const subject  = document.getElementById('cmSubject').value.trim();
+    const bodyHtml = composeQuill.root.innerHTML;
+    const rawPropUrl = (document.getElementById('li_url').value || '').trim();
+    const propUrl    = (rawPropUrl && _composeCard && _composeCard.dataset.attachProposal !== '0') ? rawPropUrl : '';
+
+    if (!to) {
+      showToast('Please enter a recipient in the To field.', 4000);
+      document.getElementById('cmTo').focus();
+      return;
+    }
+
+    const sendBtn = document.getElementById('cmSendBtn');
+    sendBtn.disabled    = true;
+    sendBtn.textContent = 'Opening…';
+
+    fetch('/save-draft', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to, cc, bcc, subject, body_html: bodyHtml, proposal_url: propUrl })
+    })
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) {
+        showToast('Error: ' + (d.error || 'Unknown error'), 7000);
+        return;
+      }
+      showToast('✓ Opened in Outlook — review and send.', 5000);
+      // Mark the email card as sent
+      if (_composeCard) {
+        const cb = _composeCard.querySelector('.sent-cb');
+        if (cb && !cb.checked) {
+          cb.checked = true;
+          cb.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      closeComposeModal();
+    })
+    .catch(() => showToast('Network error — could not save draft.', 5000))
+    .finally(() => {
+      sendBtn.disabled  = false;
+      sendBtn.innerHTML = '&#9993;&nbsp; Open in Outlook';
+    });
+  }
+
+  /* ── Suggest Times button ── */
+  function suggestTimes(btn, e) {
+    e.stopPropagation();
+    const card = btn.closest('.email-card');
+    const origLabel = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'Loading\u2026';
+
+    // Always re-fetch to get fresh slots
+    _slotsFetch  = null;
+    _slotsResult = null;
+
+    loadSlots().then(() => {
+      btn.disabled = false;
+      btn.innerHTML = origLabel;
+      if (_slotsResult && _slotsResult.linked) {
+        card.dataset.slots = _slotsResult.slots_text || '';
+        if (!card.dataset.slots) {
+          alert('No available slots found in the next 30 days.');
+        }
+      } else {
+        card.dataset.slots = '';
+        const url = (_slotsResult && _slotsResult.profile_url) || '/profile';
+        if (confirm('Calendar not linked. Go to Profile to add your calendar ICS URL?')) {
+          window.location.href = url;
+        }
+      }
+      applyCardSubstitutions(card);
+    }).catch(() => {
+      btn.disabled = false;
+      btn.innerHTML = origLabel;
+    });
+  }
+
+  /* ── Copy Email to clipboard (paste into Outlook compose) ── */
+  function _buildEmailDom(bodyContent, bkText, bkUrl) {
+    const BUL = '  \u2022 ';
+    const PLACEHOLDER = '[Insert Calendar Link]';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'font-family:Calibri,Arial,sans-serif;font-size:12pt;line-height:1.6';
+
+    // HTML body (from rich editor)
+    if (bodyContent.includes('<')) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = bodyContent;
+      const pStyle = 'margin:0 0 6px 0;font-family:Calibri,Arial,sans-serif;font-size:12pt';
+      tmp.querySelectorAll('p, div').forEach(el => { el.style.cssText = pStyle; });
+      tmp.querySelectorAll('ul').forEach(ul => { ul.style.cssText = 'margin:4px 0 10px 0;padding-left:28px'; });
+      tmp.querySelectorAll('li').forEach(li => { li.style.marginBottom = '4px'; });
+      tmp.querySelectorAll('a').forEach(a => { if (!a.style.color) a.style.color = '#0563C1'; });
+      // Inject booking link into text nodes
+      if (bkText && bkUrl) {
+        const walker = document.createTreeWalker(tmp, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        let n;
+        while ((n = walker.nextNode())) nodes.push(n);
+        for (const textNode of nodes) {
+          const searchTerm = textNode.textContent.includes(bkText) ? bkText
+                           : textNode.textContent.includes(PLACEHOLDER) ? PLACEHOLDER : null;
+          if (!searchTerm) continue;
+          const parts = textNode.textContent.split(searchTerm);
+          const frag = document.createDocumentFragment();
+          if (parts[0]) frag.appendChild(document.createTextNode(parts[0]));
+          const a = document.createElement('a');
+          a.href = bkUrl; a.textContent = bkText; a.style.color = '#0563C1';
+          frag.appendChild(a);
+          if (parts[1]) frag.appendChild(document.createTextNode(parts[1]));
+          textNode.parentNode.replaceChild(frag, textNode);
+          break;
+        }
+      }
+      wrap.appendChild(tmp);
+      return wrap;
+    }
+
+    // Plain text body (legacy)
+    const lines = bodyContent.split('\n');
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (line.startsWith(BUL)) {
+        const ul = document.createElement('ul');
+        ul.style.cssText = 'margin:4px 0 10px 0;padding-left:28px';
+        while (i < lines.length && lines[i].startsWith(BUL)) {
+          const li = document.createElement('li');
+          li.style.marginBottom = '4px';
+          const b = document.createElement('b');
+          b.textContent = lines[i].slice(BUL.length);
+          li.appendChild(b);
+          ul.appendChild(li);
+          i++;
+        }
+        wrap.appendChild(ul);
+        continue;
+      }
+      if (!line.trim()) { wrap.appendChild(document.createElement('br')); i++; continue; }
+      const p = document.createElement('p');
+      p.style.cssText = 'margin:0 0 6px 0;font-family:Calibri,Arial,sans-serif;font-size:12pt';
+      const linkMatch = bkText && bkUrl && (line.includes(bkText) || line.includes(PLACEHOLDER));
+      if (linkMatch) {
+        const searchTerm = line.includes(bkText) ? bkText : PLACEHOLDER;
+        const parts = line.split(searchTerm);
+        if (parts[0]) p.appendChild(document.createTextNode(parts[0]));
+        const a = document.createElement('a');
+        a.href = bkUrl; a.textContent = bkText; a.style.color = '#0563C1';
+        p.appendChild(a);
+        if (parts[1]) p.appendChild(document.createTextNode(parts[1]));
+      } else {
+        p.textContent = line;
+      }
+      wrap.appendChild(p);
+      i++;
+    }
+    return wrap;
+  }
+
+  function copyEmail(btn, e) {
+    e.stopPropagation();
+    const card   = btn.closest('.email-card');
+    const body   = (card.dataset.renderedBody || card.querySelector('.email-body-full').innerHTML).trim();
+    const bkText = card.dataset.bookingText || '';
+    const bkUrl  = card.dataset.bookingUrl  || '';
+
+    const origHtml = btn.innerHTML;
+    function showFeedback(ok) {
+      btn.innerHTML = ok ? '&#10003; Copied!' : '&#10007; Failed';
+      btn.style.background = ok ? '#d4edda' : '#fdecea';
+      setTimeout(() => { btn.innerHTML = origHtml; btn.style.background = ''; }, 1800);
+    }
+
+    // Render into a hidden contenteditable div and use execCommand('copy').
+    // This produces clipboard content in the format browsers natively use (CF_HTML),
+    // which Outlook accepts and preserves formatting for.
+    const host = document.createElement('div');
+    host.contentEditable = 'true';
+    host.style.cssText   = 'position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none';
+    host.appendChild(_buildEmailDom(body, bkText, bkUrl));
+    document.body.appendChild(host);
+
+    const sel   = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(host);
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) {}
+
+    sel.removeAllRanges();
+    document.body.removeChild(host);
+    showFeedback(ok);
+  }
+
+  /* ── Lead Summary parser ── */
+  function parseLeadSummary(text) {
+    const result = { readiness: null, readyPct: null, companySize: null, sizeReason: null };
+
+    // --- Readiness: Requirement Ready > 60% ---
+    const readyMatch = text.match(/Requirement\s+Ready\s*:\s*([\d.]+)\s*%/i);
+    if (readyMatch) {
+      const pct = parseFloat(readyMatch[1]);
+      result.readyPct = pct;
+      result.readiness = pct > 60 ? 'Ready' : 'Not Ready';
+    }
+
+    // --- Company Size: Small check first ---
+    // Helper: resolve "Less than X", "X to Y", "More than X", or plain number
+    // Returns { min, max } — null if unparseable
+    function resolveRange(str) {
+      str = str.trim();
+      let m;
+      if ((m = str.match(/less\s+than\s+(\d+)/i)))   return { min: 0,           max: parseInt(m[1]) - 1 };
+      if ((m = str.match(/more\s+than\s+(\d+)/i)))   return { min: parseInt(m[1]) + 1, max: Infinity };
+      if ((m = str.match(/(\d+)\s+to\s+(\d+)/i)))    return { min: parseInt(m[1]),  max: parseInt(m[2]) };
+      if ((m = str.match(/^(\d+)$/)))                 return { min: parseInt(m[1]),  max: parseInt(m[1]) };
+      return null;
+    }
+
+    // Resolve both ranges up front
+    let assetsRange = null, empRange = null;
+    const assetsMatch = text.match(/Assets\s*:\s*([^,\n]+)/i);
+    if (assetsMatch) assetsRange = resolveRange(assetsMatch[1]);
+    const empMatch = text.match(/Employees\s*:\s*([^,\n]+)/i);
+    if (empMatch) empRange = resolveRange(empMatch[1]);
+
+    // STEP 1 — Small: assets < 50 OR employees < 25 (check first, then stop)
+    if (assetsRange && assetsRange.max < 50) {
+      result.companySize = 'Small';
+      result.sizeReason = `Assets max ${assetsRange.max} < 50`;
+      return result;
+    }
+    if (empRange && empRange.max < 25) {
+      result.companySize = 'Small';
+      result.sizeReason = `Employees max ${empRange.max} < 25`;
+      return result;
+    }
+
+    // STEP 2 — Medium: assets 51–250 OR employees 26–100
+    const assetsMedium = assetsRange && assetsRange.min >= 51 && assetsRange.max <= 250;
+    const empMedium    = empRange    && empRange.min    >= 26 && empRange.max    <= 100;
+    if (assetsMedium || empMedium) {
+      result.companySize = 'Medium';
+      result.sizeReason = assetsMedium
+        ? `Assets ${assetsRange.min}–${assetsRange.max} (51–250 range)`
+        : `Employees ${empRange.min}–${empRange.max} (26–100 range)`;
+      return result;
+    }
+
+    // STEP 3 — Large: everything else (assets > 250 or employees > 100)
+    if (assetsRange || empRange) {
+      result.companySize = 'Large';
+      result.sizeReason = 'Exceeds Medium thresholds (assets > 250 or employees > 100)';
+    }
+
+    return result;
+  }
+
+  function setSelectValue(selectEl, value) {
+    for (const opt of selectEl.options) {
+      if (opt.value === value) { selectEl.value = value; return true; }
+    }
+    return false;
+  }
+
+  function onSummaryInput() {
+    const text = document.getElementById('leadSummary').value;
+    const hint = document.getElementById('parsedHint');
+
+    if (!text.trim()) { hint.classList.remove('visible'); hint.innerHTML = ''; return; }
+
+    const p = parseLeadSummary(text);
+    let rows = [];
+
+    if (p.readiness) {
+      setSelectValue(document.querySelector('[name="readiness"]'), p.readiness);
+      const cls = p.readiness === 'Ready' ? 'ph-val' : 'ph-val warn';
+      rows.push(`<div class="ph-row"><span class="ph-label">Readiness:</span>
+                 <span class="${cls}">${p.readiness}</span>
+                 <span style="color:#5a8ab0">(${p.readyPct}%)</span></div>`);
+    } else {
+      rows.push(`<div class="ph-row"><span class="ph-label">Readiness:</span>
+                 <span class="ph-val muted">not detected</span></div>`);
+    }
+
+    if (p.companySize) {
+      setSelectValue(document.querySelector('[name="company_size"]'), p.companySize);
+      rows.push(`<div class="ph-row"><span class="ph-label">Size:</span>
+                 <span class="ph-val">${p.companySize}</span>
+                 <span style="color:#5a8ab0">(${p.sizeReason})</span></div>`);
+    } else {
+      rows.push(`<div class="ph-row"><span class="ph-label">Size:</span>
+                 <span class="ph-val muted">not detected — select manually</span></div>`);
+    }
+
+    hint.innerHTML = rows.join('<hr>');
+    hint.classList.add('visible');
+  }
+
+  /* ── Placeholder substitution ── */
+  const currentAM           = {{ current_am | tojson }};
+  const currentUserEmail    = {{ current_user.email | tojson }};
+  const sentSlots           = {{ sent_slots | tojson }};
+  const currentBookingText  = {{ current_booking_text   | tojson }};
+  const currentBookingUrl   = {{ current_booking_url    | tojson }};
+  const sentBooking         = {{ sent_booking           | tojson }};
+  const currentSalesforceId = {{ current_salesforce_id  | tojson }};
+  const currentWorkEmail    = {{ current_work_email     | tojson }};
+  const bdrEmail            = {{ bdr_email | tojson }};
+  const leadCcEmails        = {{ lead_cc_emails | tojson }};
+  const currentSignature    = {{ current_signature      | tojson }};
+  const proposalUrl         = {{ selected.proposal_url | tojson }};
+  const variableDefs        = {{ variables | tojson }};
+  const sentFrozenVars      = {{ sent_frozen_vars | tojson }};
+  let   emailSchedule       = {{ email_schedule | tojson }};  // {email_number: {sent_on, due_on}}
+  const todayStr            = {{ today_str | tojson }};
+
+  /* ── Meeting-slot state (used by suggestTimes) ── */
+  let _slotsFetch  = null;
+  let _slotsResult = null;
+
+  function loadSlots() {
+    if (_slotsFetch) return _slotsFetch;
+    const leadId = {{ selected.lead_id | tojson }};
+    const qs = leadId ? '?lead_id=' + encodeURIComponent(leadId) : '';
+    _slotsFetch = fetch('/api/meeting-slots' + qs)
+      .then(r => r.json())
+      .then(d => { _slotsResult = d; })
+      .catch(() => { _slotsResult = { linked: false, error: true, profile_url: '/profile' }; });
+    return _slotsFetch;
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;');
+  }
+
+  function injectCalendarLink(el, linkText, linkUrl) {
+    const PLACEHOLDER = '[Insert Calendar Link]';
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    for (const textNode of nodes) {
+      const idx = textNode.textContent.indexOf(PLACEHOLDER);
+      if (idx === -1) continue;
+      const a = document.createElement('a');
+      a.href = linkUrl;
+      a.textContent = linkText;
+      a.target = '_blank';
+      a.style.color = '#2e86de';
+      const frag = document.createDocumentFragment();
+      if (idx > 0) frag.appendChild(document.createTextNode(textNode.textContent.slice(0, idx)));
+      frag.appendChild(a);
+      const after = textNode.textContent.slice(idx + PLACEHOLDER.length);
+      if (after) frag.appendChild(document.createTextNode(after));
+      textNode.parentNode.replaceChild(frag, textNode);
+      break;
+    }
+  }
+
+  function fmtDate(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr + 'T00:00:00');
+    if (isNaN(d)) return '';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+
+  const BULLET = '  \u2022 ';
+
+  function addParagraphSpacing(text) {
+    const lines = text.split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      out.push(lines[i]);
+      const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
+      const keepTogether = /or book directly here/i.test(lines[i])
+        || lines[i].startsWith(BULLET)        // no blank after a bullet line
+        || nextLine.startsWith(BULLET);       // no blank before a bullet line
+      if (!keepTogether && lines[i].trim() && nextLine.trim()) {
+        out.push('');
+      }
+    }
+    return out.join('\n');
+  }
+
+  function injectTimeSlots(el, slotsText) {
+    const slotLines = slotsText.split('\n').filter(l => l.trim());
+    if (!slotLines.length) return;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    for (const textNode of nodes) {
+      if (!textNode.textContent.includes('[TIME SLOTS]')) continue;
+      const full   = textNode.textContent;
+      const idx    = full.indexOf('[TIME SLOTS]');
+      const before = full.slice(0, idx);
+      const after  = full.slice(idx + '[TIME SLOTS]'.length);
+      const frag   = document.createDocumentFragment();
+      if (before) frag.appendChild(document.createTextNode(before));
+      const ul = document.createElement('ul');
+      ul.style.cssText = 'margin:4px 0 4px 24px;padding:0;font-weight:700;list-style:disc';
+      slotLines.forEach(line => {
+        const li = document.createElement('li');
+        li.style.marginBottom = '3px';
+        li.textContent = line;
+        ul.appendChild(li);
+      });
+      frag.appendChild(ul);
+      if (after) frag.appendChild(document.createTextNode(after));
+      textNode.parentNode.replaceChild(frag, textNode);
+      break;
+    }
+  }
+
+  function insertAMLine(text, amName) {
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (/^Hi\b/i.test(lines[i].trim())) {
+        lines.splice(i + 1, 0,
+          'My name is ' + amName + ' and I am an Account Manager with ControlCase.');
+        break;
+      }
+    }
+    return lines.join('\n');
+  }
+
+  function applyCardSubstitutions(card) {
+    const company   = (document.getElementById('li_company').value || '').trim();
+    const leadName  = (document.getElementById('li_name').value || '').trim();
+    const firstName = leadName.split(/\s+/)[0] || '';
+    const dateStr   = fmtDate('{{ selected.target_date }}');
+    const revisedDateStr = (() => { const raw = '{{ selected.target_date }}'; if (!raw) return ''; const d = new Date(raw + 'T00:00:00'); d.setDate(d.getDate() + 15); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }); })();
+    const am        = card.dataset.am || '';
+    const emailNum  = parseInt(card.dataset.emailNumber) || 0;
+    const emailId   = card.dataset.emailId;
+    const cb        = card.querySelector('.sent-cb');
+    const isSent    = cb && cb.checked;
+
+    // Determine which slots to inject inline (frozen if sent, live if loaded)
+    const frozenSlots  = sentSlots[emailId] || sentSlots[parseInt(emailId)];
+    const liveSlots    = card.dataset.slots;
+    const slotsForCard = isSent ? (frozenSlots || '') : (liveSlots || '');
+
+    // Determine which booking link to use (frozen if sent, live from current user)
+    const frozenBk  = sentBooking[emailId] || sentBooking[parseInt(emailId)];
+    const bkText    = isSent ? (frozenBk && frozenBk.text || '') : currentBookingText;
+    const bkUrl     = isSent ? (frozenBk && frozenBk.url  || '') : currentBookingUrl;
+    card.dataset.bookingText = bkText;
+    card.dataset.bookingUrl  = bkUrl;
+
+    card.querySelectorAll('.email-body-preview, .email-body-full, .email-subject').forEach(el => {
+      if (!el.dataset.orig) el.dataset.orig = el.innerHTML;
+      let t = el.dataset.orig;
+      // Dynamic variable substitutions — frozen values when sent, live otherwise
+      const frozenVars = isSent
+        ? (sentFrozenVars[emailId] || sentFrozenVars[parseInt(emailId)] || {})
+        : null;
+      for (const v of variableDefs) {
+        const placeholder = '\x7b\x7b' + v.name + '\x7d\x7d';
+        let value = '';
+        if (frozenVars) {
+          value = frozenVars[v.name] || '';
+        } else {
+          if (v.source === 'lead') {
+            if      (v.field === 'company')      value = company;
+            else if (v.field === 'lead_name')    value = leadName;
+            else if (v.field === 'first_name')   value = firstName;
+            else if (v.field === 'lead_email')   value = (document.getElementById('li_email').value || '').trim();
+            else if (v.field === 'proposal_url')        value = (document.getElementById('li_url').value || '').trim();
+            else if (v.field === 'target_date')         value = dateStr;
+            else if (v.field === 'revised_target_date') value = revisedDateStr;
+          } else if (v.source === 'user') {
+            if      (v.field === 'name')               value = currentAM;
+            else if (v.field === 'email')              value = currentUserEmail;
+            else if (v.field === 'calendar_link_text') value = currentBookingText;
+            else if (v.field === 'calendar_link_url')  value = currentBookingUrl;
+          }
+        }
+        if (value) t = t.replaceAll(placeholder, value);
+      }
+
+      el.style.whiteSpace = '';  // reset any previous inline override
+      el.innerHTML = t;
+
+      if (!el.classList.contains('email-subject')) {
+        // DOM-level slot injection — only replaces the [TIME SLOTS] text node,
+        // leaving all surrounding HTML (links, bold, etc.) untouched.
+        if (slotsForCard) injectTimeSlots(el, slotsForCard);
+
+        // Inject booking link into text nodes (preserves HTML structure)
+        if (bkText && bkUrl) injectCalendarLink(el, bkText, bkUrl);
+      }
+
+      // Capture rendered body for Copy Email after slot/link injection
+      if (el.classList.contains('email-body-full')) card.dataset.renderedBody = el.innerHTML;
+    });
+  }
+
+  function applySubstitutions() {
+    document.querySelectorAll('.email-card').forEach(applyCardSubstitutions);
+  }
+
+  /* ── Date badges (Sent On / Due On) ── */
+  function _fmtBadgeDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso + 'T00:00:00');
+    return isNaN(d) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function refreshDateBadges(card, schedule) {
+    const emailNum = parseInt(card.dataset.emailNumber) || 0;
+    const sched    = schedule[emailNum] || {};
+    const wrap     = document.getElementById('dates-' + card.dataset.emailId);
+    if (!wrap) return;
+    wrap.innerHTML = '';
+
+    if (sched.sent_on) {
+      const s = document.createElement('span');
+      s.className = 'date-badge sent';
+      s.textContent = '✓ Sent On:  ' + _fmtBadgeDate(sched.sent_on);
+      wrap.appendChild(s);
+    }
+
+    // Due badge + inline edit
+    const dueWrap = document.createElement('span');
+    dueWrap.style.cssText = 'display:inline-flex;align-items:center;gap:4px;';
+
+    if (sched.due_on) {
+      const overdue = sched.due_on < todayStr;
+      const badge = document.createElement('span');
+      badge.className = 'date-badge ' + (overdue ? 'overdue' : 'due');
+      badge.textContent = '📅 Due On:  ' + _fmtBadgeDate(sched.due_on);
+      dueWrap.appendChild(badge);
+    }
+
+    // Show edit button whenever a schedule row exists for this email_number
+    if (sched.due_on !== undefined) {
+      const editBtn = document.createElement('button');
+      editBtn.className = 'due-edit-btn';
+      editBtn.title = sched.due_on ? 'Edit due date' : 'Set due date';
+      editBtn.textContent = sched.due_on ? '✏️' : '+ Set due';
+
+      const picker = document.createElement('span');
+      picker.className = 'due-date-picker';
+      const inp = document.createElement('input');
+      inp.type  = 'date';
+      inp.value = sched.due_on || '';
+      const saveBtn = document.createElement('button');
+      saveBtn.className   = 'dp-save';
+      saveBtn.textContent = 'Save';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className   = 'dp-cancel';
+      cancelBtn.textContent = '✕';
+
+      picker.appendChild(inp);
+      picker.appendChild(saveBtn);
+      picker.appendChild(cancelBtn);
+
+      editBtn.addEventListener('click', () => {
+        editBtn.style.display = 'none';
+        picker.style.display  = 'inline-flex';
+        inp.focus();
+      });
+      cancelBtn.addEventListener('click', () => {
+        picker.style.display  = 'none';
+        editBtn.style.display = '';
+      });
+      saveBtn.addEventListener('click', () => saveDueDate(card, emailNum, inp.value));
+
+      dueWrap.appendChild(editBtn);
+      dueWrap.appendChild(picker);
+    }
+
+    if (dueWrap.hasChildNodes()) wrap.appendChild(dueWrap);
+  }
+
+  async function saveDueDate(card, emailNum, newDate) {
+    const leadId = card.dataset.leadId;
+    if (!leadId) return;
+    const res  = await fetch('/leads/' + leadId + '/schedule/' + emailNum + '/due', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ due_on: newDate })
+    });
+    const data = await res.json();
+    if (data.schedule) {
+      emailSchedule = data.schedule;
+      refreshAllDateBadges(emailSchedule);
+    }
+  }
+
+  function refreshAllDateBadges(schedule) {
+    document.querySelectorAll('.email-card').forEach(card => refreshDateBadges(card, schedule));
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const ta = document.getElementById('leadSummary');
+    ta.addEventListener('input', onSummaryInput);
+    if (ta.value.trim()) onSummaryInput();
+
+    applySubstitutions();
+    document.getElementById('li_company').addEventListener('input', applySubstitutions);
+    document.getElementById('li_name').addEventListener('input', applySubstitutions);
+
+    // Render date badges (with edit buttons) on initial page load
+    refreshAllDateBadges(emailSchedule);
+  });
+</script>
+
+<!-- ── Template editor modal ── -->
+<div id="tplOverlay">
+  <div id="tplModal">
+    <div class="modal-head">
+      <h3>&#9998; Edit Email Template</h3>
+      <button class="modal-close" onclick="closeTemplateEditor()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="tplSubjectRow">
+        <label>Subject</label>
+        <input type="text" id="tplSubject" placeholder="Email subject…" />
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#4a5568;cursor:pointer;user-select:none;padding:4px 0;border-top:1px solid #f0f4f8;padding-top:10px;">
+        <input type="checkbox" id="tplAttachProposal" checked
+               style="accent-color:#2e86de;width:15px;height:15px;cursor:pointer;flex-shrink:0;">
+        Attach proposal to emails using this template
+      </label>
+      <div>
+        <div id="tplBodyLabel">Body</div>
+        <div id="tplEditor"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-cancel" onclick="closeTemplateEditor()">Cancel</button>
+      <button class="btn-save-tpl" id="tplSaveBtn" onclick="saveTemplate()">Save Template</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Compose / Send email modal ── -->
+<div id="composeOverlay">
+  <div id="composeModal">
+    <div class="cm-head">
+      <h3>&#9993;&nbsp; Compose Email</h3>
+      <button class="cm-close" onclick="closeComposeModal()" title="Close">&times;</button>
+    </div>
+    <div class="cm-body">
+      <div class="cm-field">
+        <label>From</label>
+        <input type="text" id="cmFrom" readonly />
+      </div>
+      <div class="cm-field">
+        <label>To</label>
+        <input type="text" id="cmTo" />
+      </div>
+      <div class="cm-field">
+        <label>CC</label>
+        <input type="text" id="cmCc" />
+      </div>
+      <div class="cm-field">
+        <label>BCC</label>
+        <input type="text" id="cmBcc" />
+      </div>
+      <div class="cm-field">
+        <label>Subject</label>
+        <input type="text" id="cmSubject" />
+      </div>
+      <div id="composeEditorWrap">
+        <div id="composeEditor"></div>
+      </div>
+    </div>
+    <div class="cm-foot">
+      <div class="cm-foot-left" id="cmAttachNote" style="font-size:.75rem;color:#718096;"></div>
+      <div class="cm-foot-right">
+        <button class="btn-cancel" onclick="closeComposeModal()">Cancel</button>
+        <button class="btn-compose-send" id="cmSendBtn" onclick="sendEmail()">&#9993;&nbsp; Open in Outlook</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<script>
+  const quill = new Quill('#tplEditor', {
+    theme: 'snow',
+    modules: {
+      toolbar: [
+        ['bold', 'italic', 'underline'],
+        [{ list: 'ordered' }, { list: 'bullet' }],
+        [{ indent: '-1' }, { indent: '+1' }],
+        ['clean']
+      ]
+    }
+  });
+
+  const composeQuill = new Quill('#composeEditor', {
+    theme: 'snow',
+    modules: {
+      toolbar: [
+        ['bold', 'italic', 'underline'],
+        [{ list: 'ordered' }, { list: 'bullet' }],
+        ['link'],
+        ['clean']
+      ]
+    }
+  });
+
+  let _tplEmailId  = null;
+  let _tplCard     = null;
+  let _composeCard = null;
+
+  function openTemplateEditor(btn, e) {
+    e.stopPropagation();
+    _tplEmailId = btn.dataset.emailId;
+    _tplCard    = btn.closest('.email-card');
+
+    const subjectEl = _tplCard.querySelector('.email-subject');
+    const bodyEl    = _tplCard.querySelector('.email-body-full');
+
+    document.getElementById('tplSubject').value = subjectEl ? subjectEl.dataset.orig || subjectEl.textContent : '';
+    quill.setText(bodyEl ? (bodyEl.dataset.orig || bodyEl.textContent) : '');
+    document.getElementById('tplAttachProposal').checked = (_tplCard.dataset.attachProposal !== '0');
+
+    document.getElementById('tplOverlay').classList.add('open');
+  }
+
+  function closeTemplateEditor() {
+    document.getElementById('tplOverlay').classList.remove('open');
+    _tplEmailId = null;
+    _tplCard    = null;
+  }
+
+  function saveTemplate() {
+    if (!_tplEmailId) return;
+    const subject        = document.getElementById('tplSubject').value.trim();
+    const body           = quill.getText().trimEnd();
+    const attachProposal = document.getElementById('tplAttachProposal').checked;
+    const saveBtn = document.getElementById('tplSaveBtn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
+
+    fetch(`/emails/${_tplEmailId}/template`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject, body, attach_proposal: attachProposal })
+    })
+    .then(r => r.json())
+    .then(d => {
+      if (d.ok && _tplCard) {
+        // Refresh the card's cached original content and re-render
+        _tplCard.dataset.attachProposal = attachProposal ? '1' : '0';
+        _tplCard.querySelectorAll('.email-body-preview, .email-body-full').forEach(el => {
+          el.dataset.orig = body;
+        });
+        const subjectEl = _tplCard.querySelector('.email-subject');
+        if (subjectEl) subjectEl.dataset.orig = subject;
+        applyCardSubstitutions(_tplCard);
+        closeTemplateEditor();
+      } else {
+        alert('Save failed. Please try again.');
+      }
+    })
+    .catch(() => alert('Network error. Please try again.'))
+    .finally(() => { saveBtn.disabled = false; saveBtn.textContent = 'Save Template'; });
+  }
+
+  // Close template editor on overlay click
+  document.getElementById('tplOverlay').addEventListener('click', function(e) {
+    if (e.target === this) closeTemplateEditor();
+  });
+
+  // Close compose modal on overlay backdrop click
+  document.getElementById('composeOverlay').addEventListener('click', function(e) {
+    if (e.target === this) closeComposeModal();
+  });
+
+  // Close either modal on Escape
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeTemplateEditor(); closeComposeModal(); }
+  });
+</script>
+
+</body>
+</html>

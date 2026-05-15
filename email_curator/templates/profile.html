@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile — Email Playlist Curator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --nav-bg:   #1e2a3a;
+      --accent:   #2e86de;
+      --accent-h: #1a6bbf;
+      --bg:       #f4f6f9;
+      --card-bg:  #ffffff;
+      --border:   #dce3ec;
+      --text:     #2d3748;
+      --muted:    #718096;
+      --green:    #0e6655;
+      --green-bg: #e8f8f5;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Top nav ── */
+    .topnav {
+      background: var(--nav-bg);
+      height: 52px;
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      gap: 24px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .topnav-brand { font-size: .9rem; font-weight: 700; color: #fff; white-space: nowrap; }
+    .topnav-links { display: flex; gap: 4px; flex: 1; }
+    .topnav-links a {
+      color: #8fadc8; text-decoration: none; font-size: .82rem; font-weight: 600;
+      padding: 6px 14px; border-radius: 6px; transition: background .15s, color .15s;
+    }
+    .topnav-links a:hover  { background: #253649; color: #fff; }
+    .topnav-links a.active { background: var(--accent); color: #fff; }
+    .topnav-user {
+      display: flex; align-items: center; gap: 12px;
+      font-size: .78rem; color: #8fadc8; white-space: nowrap;
+    }
+    .topnav-user strong { color: #e2e8f0; }
+    .topnav-user a { color: #8fadc8; text-decoration: none; }
+    .topnav-user a:hover { color: #7eb8f7; }
+    .topnav-user .sep { color: #35495e; }
+
+    /* ── Page ── */
+    .container { max-width: 680px; margin: 40px auto; padding: 0 24px 60px; }
+
+    .page-title {
+      font-size: 1.4rem; font-weight: 700; color: #1a365d; margin-bottom: 24px;
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 20px;
+      overflow: hidden;
+    }
+
+    .card-head {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: #f8fafc;
+    }
+    .card-head h2 {
+      font-size: .85rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .7px; color: var(--muted);
+    }
+
+    .card-body { padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+
+    /* ── Info row (read-only) ── */
+    .info-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .info-item label {
+      display: block; font-size: .7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .7px; color: var(--muted); margin-bottom: 5px;
+    }
+    .info-val {
+      font-size: .88rem; font-weight: 600; color: var(--text);
+      padding: 8px 12px; background: #f8fafc;
+      border: 1px solid var(--border); border-radius: 7px;
+    }
+
+    /* ── Form groups ── */
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+    .fg label {
+      display: block; font-size: .7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .7px; color: var(--muted); margin-bottom: 6px;
+    }
+    .fg input[type="time"],
+    .fg select {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border);
+      border-radius: 7px; background: #fff; color: var(--text);
+      font-size: .85rem; font-family: inherit; outline: none;
+      transition: border-color .15s;
+    }
+    .fg input[type="time"]:focus,
+    .fg select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46,134,222,.12); }
+
+    /* ── Work days checkboxes ── */
+    .days-grid {
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .day-chip input[type="checkbox"] { display: none; }
+    .day-chip label {
+      display: inline-block; padding: 6px 14px; border-radius: 20px;
+      border: 1px solid var(--border); background: #f8fafc;
+      font-size: .78rem; font-weight: 700; color: var(--muted);
+      cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+      text-transform: none; letter-spacing: 0;
+    }
+    .day-chip input:checked + label {
+      background: var(--accent); color: #fff; border-color: var(--accent);
+    }
+
+    /* ── Messages ── */
+    .msg {
+      border-radius: 7px; font-size: .82rem; padding: 10px 14px; margin-bottom: 4px;
+    }
+    .msg.error   { background: #3d1515; border: 1px solid #7b2c2c; color: #f87171; }
+    .msg.success { background: var(--green-bg); border: 1px solid #a7d7c5; color: var(--green); }
+
+    /* ── Footer ── */
+    .form-footer { display: flex; justify-content: flex-end; padding: 16px 24px 20px; border-top: 1px solid var(--border); }
+    .btn-save {
+      padding: 10px 28px; border: none; border-radius: 7px;
+      background: var(--accent); color: #fff; font-size: .88rem;
+      font-weight: 700; cursor: pointer; transition: background .15s;
+    }
+    .btn-save:hover { background: var(--accent-h); }
+
+    /* ── Signature builder ── */
+    .sig-tpl-btn {
+      padding: 5px 14px; font-size: .78rem; font-weight: 600;
+      border: 1px solid var(--border); border-radius: 6px;
+      background: #fff; color: var(--text); cursor: pointer; transition: all .12s;
+    }
+    .sig-tpl-btn:hover  { background: #f0f4f8; }
+    .sig-tpl-btn.active { background: #2e86de; color: #fff; border-color: #2e86de; }
+    .sig-fg { display: flex; flex-direction: column; gap: 4px; }
+    .sig-fg label { font-size: .72rem; font-weight: 700; text-transform: uppercase;
+                    letter-spacing: .04em; color: var(--muted); }
+    .sig-fg input {
+      padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px;
+      font-size: .82rem; color: var(--text); background: #fff; outline: none;
+      transition: border-color .15s;
+    }
+    .sig-fg input:focus { border-color: #2e86de; }
+
+    .how-to {
+      background: #f0f6ff; border: 1px solid #c3daff; border-radius: 8px;
+      padding: 12px 16px; font-size: .78rem; color: #2e5fa3; line-height: 1.7;
+    }
+    .how-to strong { display: block; margin-bottom: 4px; color: #1a3d7c; }
+    .how-to ol { padding-left: 18px; }
+
+    .test-btn {
+      padding: 8px 20px; border: 1px solid var(--accent); border-radius: 7px;
+      background: #fff; color: var(--accent); font-size: .82rem;
+      font-weight: 700; cursor: pointer; transition: background .15s;
+    }
+    .test-btn:hover { background: #e8f0fb; }
+    .test-btn:disabled { opacity: .5; cursor: default; }
+
+    .cal-status {
+      margin-top: 10px; padding: 9px 13px; border-radius: 7px;
+      font-size: .8rem; font-weight: 600; display: none;
+    }
+    .cal-status.ok  { background: var(--green-bg); color: var(--green);
+                      border: 1px solid #a7d7c5; }
+    .cal-status.err { background: #fdecea; color: #9b2335;
+                      border: 1px solid #f5c6cb; }
+  </style>
+</head>
+<body>
+
+<nav class="topnav">
+  <div class="topnav-brand">Email Playlist Curator</div>
+  <div class="topnav-links">
+    <a href="{{ url_for('leads') }}">Leads</a>
+    <a href="{{ url_for('opportunities') }}">Opportunities</a>
+    <a href="{{ url_for('index') }}">Email Curator</a>
+    <a href="{{ url_for('email_templates') }}">Templates</a>
+    <a href="{{ url_for('variables_page') }}">Variables</a>
+    <a href="{{ url_for('profile') }}" class="active">Profile</a>
+    <a href="{{ url_for('bulk_upload_page') }}">Bulk Upload</a>
+  </div>
+  <div class="topnav-user">
+    <strong>{{ current_user.name }}</strong>
+    <span style="font-size:.7rem;padding:2px 8px;border-radius:10px;font-weight:700;
+      {% if current_user.role == 'Administrator' %}background:#e65100;color:#fff;
+      {% else %}background:#2e86de;color:#fff;{% endif %}">
+      {{ current_user.role }}
+    </span>
+    <span class="sep">|</span>
+    <a href="{{ url_for('change_password') }}">Change Password</a>
+    <span class="sep">|</span>
+    <a href="{{ url_for('logout') }}">Sign Out</a>
+  </div>
+</nav>
+
+<div class="container">
+  <div class="page-title">My Profile</div>
+
+  {% if error %}  <div class="msg error" style="margin-bottom:16px">{{ error }}</div>{% endif %}
+  {% if success %}<div class="msg success" style="margin-bottom:16px">{{ success }}</div>{% endif %}
+
+  <!-- Account info (read-only) -->
+  <div class="card">
+    <div class="card-head"><h2>Account</h2></div>
+    <div class="card-body">
+      <div class="info-row">
+        <div class="info-item">
+          <label>Name</label>
+          <input type="text" name="name" value="{{ current_user.name }}"
+                 form="profileForm" required
+                 style="width:100%;padding:8px 12px;border:1px solid var(--border);
+                        border-radius:7px;font-size:.88rem;font-weight:600;
+                        color:var(--text);background:#fff;outline:none;
+                        transition:border-color .15s;"
+                 onfocus="this.style.borderColor='#2e86de'"
+                 onblur="this.style.borderColor='var(--border)'" />
+        </div>
+        <div class="info-item">
+          <label>Email</label>
+          <div class="info-val">{{ current_user.email }}</div>
+        </div>
+      </div>
+      <div class="info-row">
+        <div class="info-item">
+          <label>Salesforce ID</label>
+          <input type="text" name="salesforce_id" value="{{ user_data.salesforce_id or '' }}"
+                 form="profileForm"
+                 style="width:100%;padding:8px 12px;border:1px solid var(--border);
+                        border-radius:7px;font-size:.88rem;font-weight:600;
+                        color:var(--text);background:#fff;outline:none;
+                        transition:border-color .15s;"
+                 onfocus="this.style.borderColor='#2e86de'"
+                 onblur="this.style.borderColor='var(--border)'" />
+        </div>
+        <div class="info-item">
+          <label>ControlCase Email (Outlook From)</label>
+          <input type="email" name="work_email" value="{{ user_data.work_email or '' }}"
+                 form="profileForm"
+                 placeholder="yourname@controlcase.com"
+                 style="width:100%;padding:8px 12px;border:1px solid var(--border);
+                        border-radius:7px;font-size:.88rem;font-weight:600;
+                        color:var(--text);background:#fff;outline:none;
+                        transition:border-color .15s;"
+                 onfocus="this.style.borderColor='#2e86de'"
+                 onblur="this.style.borderColor='var(--border)'" />
+        </div>
+        <div class="info-item">
+          <label>Role</label>
+          <div class="info-val" style="
+            {% if current_user.role == 'Administrator' %}
+              background:#fff3e0;border-color:#ffcc80;color:#e65100;
+            {% else %}
+              background:#e8f0fb;border-color:#b3d4f5;color:#2e5fa3;
+            {% endif %}
+          ">{{ current_user.role }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Work hours form -->
+  <form method="post" id="profileForm">
+    <div class="card">
+      <div class="card-head"><h2>Work Hours &amp; Availability</h2></div>
+      <div class="card-body">
+
+        <!-- Start / End time -->
+        <div class="form-row">
+          <div class="fg">
+            <label>Start Time</label>
+            <input type="time" name="work_start"
+                   value="{{ user_data.work_start or '09:00' }}" />
+          </div>
+          <div class="fg">
+            <label>End Time</label>
+            <input type="time" name="work_end"
+                   value="{{ user_data.work_end or '17:00' }}" />
+          </div>
+        </div>
+
+        <!-- Work days -->
+        <div class="fg">
+          <label>Work Days</label>
+          <div class="days-grid">
+            {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+            <div class="day-chip">
+              <input type="checkbox" name="work_days" value="{{ day }}"
+                     id="day_{{ day }}"
+                     {% if day in work_days_list %}checked{% endif %}>
+              <label for="day_{{ day }}">{{ day }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Timezone -->
+        <div class="fg">
+          <label>Time Zone</label>
+          <select name="timezone">
+            <optgroup label="United States">
+              <option value="America/New_York"    {% if (user_data.timezone or '') == 'America/New_York'    %}selected{% endif %}>Eastern Time (ET)</option>
+              <option value="America/Chicago"     {% if (user_data.timezone or '') == 'America/Chicago'     %}selected{% endif %}>Central Time (CT)</option>
+              <option value="America/Denver"      {% if (user_data.timezone or '') == 'America/Denver'      %}selected{% endif %}>Mountain Time (MT)</option>
+              <option value="America/Los_Angeles" {% if (user_data.timezone or '') == 'America/Los_Angeles' %}selected{% endif %}>Pacific Time (PT)</option>
+              <option value="America/Anchorage"   {% if (user_data.timezone or '') == 'America/Anchorage'   %}selected{% endif %}>Alaska Time (AKT)</option>
+              <option value="Pacific/Honolulu"    {% if (user_data.timezone or '') == 'Pacific/Honolulu'    %}selected{% endif %}>Hawaii Time (HT)</option>
+            </optgroup>
+            <optgroup label="Europe">
+              <option value="Europe/London"  {% if (user_data.timezone or '') == 'Europe/London'  %}selected{% endif %}>London (GMT/BST)</option>
+              <option value="Europe/Paris"   {% if (user_data.timezone or '') == 'Europe/Paris'   %}selected{% endif %}>Paris / Berlin (CET)</option>
+              <option value="Europe/Moscow"  {% if (user_data.timezone or '') == 'Europe/Moscow'  %}selected{% endif %}>Moscow (MSK)</option>
+            </optgroup>
+            <optgroup label="Middle East &amp; Africa">
+              <option value="Asia/Dubai"     {% if (user_data.timezone or '') == 'Asia/Dubai'     %}selected{% endif %}>Dubai (GST)</option>
+              <option value="Africa/Cairo"   {% if (user_data.timezone or '') == 'Africa/Cairo'   %}selected{% endif %}>Cairo (EET)</option>
+            </optgroup>
+            <optgroup label="Asia &amp; Pacific">
+              <option value="Asia/Kolkata"   {% if (user_data.timezone or '') == 'Asia/Kolkata'   %}selected{% endif %}>India (IST)</option>
+              <option value="Asia/Singapore" {% if (user_data.timezone or '') == 'Asia/Singapore' %}selected{% endif %}>Singapore (SGT)</option>
+              <option value="Asia/Tokyo"     {% if (user_data.timezone or '') == 'Asia/Tokyo'     %}selected{% endif %}>Tokyo (JST)</option>
+              <option value="Australia/Sydney" {% if (user_data.timezone or '') == 'Australia/Sydney' %}selected{% endif %}>Sydney (AEST)</option>
+            </optgroup>
+            <optgroup label="Other">
+              <option value="UTC" {% if (user_data.timezone or '') == 'UTC' %}selected{% endif %}>UTC</option>
+            </optgroup>
+          </select>
+        </div>
+
+      </div><!-- /card-body -->
+    </div>
+
+    <!-- Calendar Integration card -->
+    <div class="card">
+      <div class="card-head"><h2>Outlook Calendar Integration</h2></div>
+      <div class="card-body">
+
+        <div class="how-to">
+          <strong>How to get your Outlook calendar ICS link:</strong>
+          <ol>
+            <li>Open <strong>Outlook 365</strong> in your browser → go to <strong>Calendar</strong></li>
+            <li>Click the <strong>Settings</strong> gear → <em>View all Outlook settings</em></li>
+            <li>Go to <strong>Calendar → Shared calendars</strong></li>
+            <li>Under <em>Publish a calendar</em>, select your calendar and choose <strong>Can view all details</strong>, then click <strong>Publish</strong></li>
+            <li>Copy the <strong>ICS</strong> link and paste it below</li>
+          </ol>
+        </div>
+
+        <div class="fg">
+          <label>Calendar ICS URL</label>
+          <input type="url" name="calendar_ics_url" id="calUrl" form="profileForm"
+                 placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics"
+                 value="{{ user_data.calendar_ics_url or '' }}"
+                 style="width:100%;padding:9px 12px;border:1px solid var(--border);
+                        border-radius:7px;font-size:.82rem;color:var(--text);
+                        background:#fff;outline:none;transition:border-color .15s;"
+                 onfocus="this.style.borderColor='#2e86de'"
+                 onblur="this.style.borderColor='var(--border)'" />
+        </div>
+
+        <div>
+          <button type="button" class="test-btn" id="testBtn" onclick="testCalendar()">
+            &#10003; Test Connection
+          </button>
+          <div class="cal-status" id="calStatus"></div>
+        </div>
+
+        <div class="form-row">
+          <div class="fg">
+            <label>MS Booking Link Text</label>
+            <input type="text" name="calendar_link_text" form="profileForm"
+                   placeholder="e.g. Book a meeting"
+                   value="{{ user_data.calendar_link_text or '' }}"
+                   style="width:100%;padding:9px 12px;border:1px solid var(--border);
+                          border-radius:7px;font-size:.82rem;color:var(--text);
+                          background:#fff;outline:none;transition:border-color .15s;"
+                   onfocus="this.style.borderColor='#2e86de'"
+                   onblur="this.style.borderColor='var(--border)'" />
+          </div>
+          <div class="fg">
+            <label>MS Booking Link URL</label>
+            <input type="url" name="calendar_link_url" form="profileForm"
+                   placeholder="https://calendly.com/…"
+                   value="{{ user_data.calendar_link_url or '' }}"
+                   style="width:100%;padding:9px 12px;border:1px solid var(--border);
+                          border-radius:7px;font-size:.82rem;color:var(--text);
+                          background:#fff;outline:none;transition:border-color .15s;"
+                   onfocus="this.style.borderColor='#2e86de'"
+                   onblur="this.style.borderColor='var(--border)'" />
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Email Signature Builder -->
+    <div class="card">
+      <div class="card-head" style="border-radius:12px 12px 0 0;">
+        <h2>Email Signature</h2>
+      </div>
+      <div class="card-body">
+        <textarea name="email_signature" id="sigEditor"
+                  form="profileForm">{{ user_data.email_signature or '' }}</textarea>
+      </div>
+    </div>
+
+    <!-- Microsoft 365 OAuth connection card -->
+    <div class="card">
+      <div class="card-head"><h2>Microsoft 365 Connection</h2></div>
+      <div class="card-body">
+
+        {% if user_data.ms_refresh_token %}
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;
+                    background:#d4edda;border-radius:8px;margin-bottom:16px;">
+          <span style="font-size:1.1rem;">✓</span>
+          <span style="font-size:.85rem;color:#155724;font-weight:600;">
+            Connected to Microsoft 365
+          </span>
+          <form method="post" action="/auth/microsoft/disconnect" style="margin-left:auto;">
+            <button type="submit" style="padding:5px 12px;background:#dc3545;color:#fff;
+                    border:none;border-radius:6px;font-size:.78rem;cursor:pointer;">
+              Disconnect
+            </button>
+          </form>
+        </div>
+        {% else %}
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;
+                    background:#fff3cd;border-radius:8px;margin-bottom:16px;">
+          <span style="font-size:1.1rem;">⚠</span>
+          <span style="font-size:.85rem;color:#856404;">
+            Not connected — fill in the fields below, save, then click Connect.
+          </span>
+        </div>
+        {% endif %}
+
+        <div class="how-to">
+          <strong>One-time Azure AD setup (ask IT if needed):</strong>
+          <ol>
+            <li>Go to <strong>portal.azure.com → Azure Active Directory → App registrations → New registration</strong></li>
+            <li>Name it anything (e.g. "Email Curator"). Under Redirect URI choose <strong>Web</strong> and enter:<br>
+                <code style="background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.8rem;">
+                  {{ request.host_url }}auth/microsoft/callback
+                </code></li>
+            <li>After registering, copy the <strong>Application (client) ID</strong> and <strong>Directory (tenant) ID</strong></li>
+            <li>Go to <strong>Certificates &amp; secrets → New client secret</strong>, copy the <strong>Value</strong></li>
+            <li>Go to <strong>API permissions → Add → Microsoft Graph → Delegated → Mail.Send</strong> → Grant admin consent</li>
+          </ol>
+        </div>
+
+        <div class="form-row">
+          <div class="fg">
+            <label>Application (Client) ID</label>
+            <input type="text" name="ms_client_id" form="profileForm"
+                   value="{{ user_data.ms_client_id or '' }}"
+                   placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                   style="width:100%;padding:9px 12px;border:1px solid var(--border);
+                          border-radius:7px;font-size:.82rem;color:var(--text);
+                          background:#fff;outline:none;transition:border-color .15s;"
+                   onfocus="this.style.borderColor='#2e86de'"
+                   onblur="this.style.borderColor='var(--border)'" />
+          </div>
+          <div class="fg">
+            <label>Directory (Tenant) ID</label>
+            <input type="text" name="ms_tenant_id" form="profileForm"
+                   value="{{ user_data.ms_tenant_id or '' }}"
+                   placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                   style="width:100%;padding:9px 12px;border:1px solid var(--border);
+                          border-radius:7px;font-size:.82rem;color:var(--text);
+                          background:#fff;outline:none;transition:border-color .15s;"
+                   onfocus="this.style.borderColor='#2e86de'"
+                   onblur="this.style.borderColor='var(--border)'" />
+          </div>
+        </div>
+
+        <div class="fg" style="margin-bottom:16px;">
+          <label>Client Secret Value</label>
+          <input type="password" name="ms_client_secret" form="profileForm"
+                 placeholder="Leave blank to keep existing secret"
+                 autocomplete="new-password"
+                 style="width:100%;padding:9px 12px;border:1px solid var(--border);
+                        border-radius:7px;font-size:.82rem;color:var(--text);
+                        background:#fff;outline:none;transition:border-color .15s;"
+                 onfocus="this.style.borderColor='#2e86de'"
+                 onblur="this.style.borderColor='var(--border)'" />
+        </div>
+
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button type="submit" form="profileForm" class="btn-save" style="margin:0;">
+            Save Changes
+          </button>
+          {% if user_data.ms_client_id and user_data.ms_tenant_id %}
+          <a href="/auth/microsoft"
+             style="padding:8px 18px;background:#0078d4;color:#fff;border-radius:7px;
+                    font-size:.82rem;text-decoration:none;display:inline-block;">
+            {% if user_data.ms_refresh_token %}Re-connect{% else %}Connect to Microsoft 365{% endif %}
+          </a>
+          {% endif %}
+        </div>
+
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;margin-top:4px;">
+      <button type="submit" class="btn-save">Save Changes</button>
+    </div>
+
+  </form>
+</div>
+
+<script>
+  function testSmtp() {
+    const btn    = document.getElementById('testSmtpBtn');
+    const status = document.getElementById('smtpStatus');
+    btn.disabled = true;
+    btn.textContent = 'Testing…';
+    status.style.display = 'none';
+
+    fetch('/profile/test-smtp', { method: 'POST' })
+      .then(r => r.json())
+      .then(d => {
+        status.textContent   = d.message;
+        status.style.background  = d.ok ? '#d4edda' : '#f8d7da';
+        status.style.color       = d.ok ? '#155724' : '#721c24';
+        status.style.display     = 'block';
+      })
+      .catch(() => {
+        status.textContent   = 'Request failed — check your connection.';
+        status.style.background  = '#f8d7da';
+        status.style.color       = '#721c24';
+        status.style.display     = 'block';
+      })
+      .finally(() => {
+        btn.disabled    = false;
+        btn.textContent = '✓ Test SMTP Connection';
+      });
+  }
+
+  function testCalendar() {
+    const btn    = document.getElementById('testBtn');
+    const status = document.getElementById('calStatus');
+    btn.disabled = true;
+    btn.textContent = 'Testing…';
+    status.style.display = 'none';
+
+    fetch('/profile/test-calendar', { method: 'POST' })
+      .then(r => r.json())
+      .then(d => {
+        status.textContent     = d.message;
+        status.className       = 'cal-status ' + (d.ok ? 'ok' : 'err');
+        status.style.display   = 'block';
+      })
+      .catch(() => {
+        status.textContent   = 'Request failed — check your connection.';
+        status.className     = 'cal-status err';
+        status.style.display = 'block';
+      })
+      .finally(() => {
+        btn.disabled    = false;
+        btn.textContent = '✓ Test Connection';
+      });
+  }
+</script>
+
+<script src="https://cdn.ckeditor.com/4.22.1/full/ckeditor.js"></script>
+<script>
+  // ── Signature WYSIWYG (CKEditor 4) ───────────────────────────────────────────
+  CKEDITOR.replace('sigEditor', {
+    height: 300,
+    removePlugins: 'elementspath',
+    resize_enabled: true,
+    toolbar: [
+      { name: 'styles',      items: ['Font', 'FontSize'] },
+      { name: 'basicstyles', items: ['Bold', 'Italic', 'Underline', 'Strike', 'RemoveFormat'] },
+      { name: 'colors',      items: ['TextColor', 'BGColor'] },
+      { name: 'paragraph',   items: ['JustifyLeft', 'JustifyCenter', 'JustifyRight'] },
+      { name: 'links',       items: ['Link', 'Unlink'] },
+      { name: 'insert',      items: ['Table', 'Image', 'HorizontalRule'] },
+      '/',
+      { name: 'tools',       items: ['Source'] },
+    ],
+    contentsCss: [
+      'body { font-family: Aptos, Calibri, sans-serif; font-size: 10pt; margin: 8px; }'
+    ],
+    font_names: 'Aptos;Calibri;Arial;Georgia;Tahoma;Times New Roman;Verdana',
+    fontSize_sizes: '8/8pt;9/9pt;10/10pt;11/11pt;12/12pt;14/14pt;16/16pt;18/18pt;24/24pt',
+  });
+
+  // CKEditor updates the textarea automatically on form submit,
+  // but add an explicit sync for the profileForm (which uses form= attribute wiring)
+  document.getElementById('profileForm').addEventListener('submit', function () {
+    if (CKEDITOR.instances.sigEditor) {
+      CKEDITOR.instances.sigEditor.updateElement();
+    }
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% if show_converted %}Converted{% elif show_archived %}Archived{% elif show_all %}All Leads{% elif my_leads %}My Leads{% else %}Leads{% endif %} — Email Playlist Curator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --nav-bg:      #1e2a3a;
+      --accent:      #2e86de;
+      --accent-h:    #1a6bbf;
+      --bg:          #f4f6f9;
+      --card-bg:     #ffffff;
+      --border:      #dce3ec;
+      --text:        #2d3748;
+      --muted:       #718096;
+      --green:       #0e6655;
+      --green-bg:    #e8f8f5;
+      --orange:      #7d5a00;
+      --orange-bg:   #fef5e7;
+      --red:         #9b2335;
+      --red-bg:      #fdecea;
+      --yellow:      #7d6608;
+      --yellow-bg:   #fef9e7;
+      --purple:      #6b3fa0;
+      --purple-bg:   #f3edfb;
+      --blue-bg:     #e8f0fb;
+      --blue-text:   #2e5fa3;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Top nav ── */
+    .topnav {
+      background: var(--nav-bg);
+      height: 52px;
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      gap: 24px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topnav-brand {
+      font-size: .9rem;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .topnav-links { display: flex; gap: 4px; flex: 1; }
+
+    .topnav-links a {
+      color: #8fadc8;
+      text-decoration: none;
+      font-size: .82rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 6px;
+      transition: background .15s, color .15s;
+    }
+    .topnav-links a:hover        { background: #253649; color: #fff; }
+    .topnav-links a.active       { background: var(--accent); color: #fff; }
+
+    .topnav-user {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: .78rem;
+      color: #8fadc8;
+      white-space: nowrap;
+    }
+    .topnav-user strong { color: #e2e8f0; }
+    .topnav-user a { color: #8fadc8; text-decoration: none; }
+    .topnav-user a:hover { color: #7eb8f7; }
+    .topnav-user .sep { color: #35495e; }
+
+    /* ── Page shell ── */
+    .container { width: 100%; margin: 0 auto; padding: 28px 28px; }
+
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+    }
+
+    .page-header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #1a365d;
+    }
+
+    .btn-new {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: .85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .btn-new:hover { background: var(--accent-h); }
+
+    /* ── My/All toggle ── */
+    .leads-toggle {
+      display: inline-flex; border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden; flex-shrink: 0;
+    }
+    .leads-toggle a {
+      padding: 7px 16px; font-size: .82rem; font-weight: 700;
+      text-decoration: none; color: var(--muted);
+      background: #fff; transition: background .12s, color .12s;
+      white-space: nowrap;
+    }
+    .leads-toggle a:first-child { border-right: 1px solid var(--border); }
+    .leads-toggle a.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .leads-toggle a:not(.active):hover { background: #f0f4f8; color: var(--text); }
+
+    /* ── Table ── */
+    .table-wrap {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: auto;
+    }
+
+    /* ── Pagination ── */
+    .pagination-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 4px 2px; gap: 12px; flex-wrap: wrap;
+    }
+    .pagination-info { font-size: .78rem; color: var(--muted); }
+    .pagination-controls { display: flex; align-items: center; gap: 4px; }
+    .pg-btn {
+      min-width: 34px; height: 34px; border: 1px solid var(--border);
+      border-radius: 7px; background: #fff; color: var(--text);
+      font-size: .8rem; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 0 8px; transition: background .12s, border-color .12s;
+    }
+    .pg-btn:hover:not(:disabled) { background: #f0f4f8; }
+    .pg-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .pg-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .pg-ellipsis { font-size: .8rem; color: var(--muted); padding: 0 4px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .82rem;
+    }
+
+    thead th {
+      background: #f8fafc;
+      padding: 12px 14px;
+      text-align: left;
+      font-size: .7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    thead th.sortable { cursor: pointer; user-select: none; }
+    thead th.sortable:hover { color: var(--accent); }
+    thead th.sort-asc  .sort-arrow::after { content: ' ▲'; color: var(--accent); }
+    thead th.sort-desc .sort-arrow::after { content: ' ▼'; color: var(--accent); }
+    thead th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow::after { content: ' ⇅'; opacity: .35; }
+
+    tbody td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #eef1f6;
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #fafbfd; }
+
+    .td-name { font-weight: 600; color: #1a365d; }
+    .td-muted { color: var(--muted); }
+
+    /* ── Frozen Name column ── */
+    th[data-col="name"],
+    td[data-col="name"] {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: #fff;
+      box-shadow: 2px 0 6px -2px rgba(0,0,0,.12);
+    }
+    thead th[data-col="name"] {
+      background: #f8fafc;
+      z-index: 3;
+    }
+    tbody tr:hover td[data-col="name"] {
+      background: #fafbfd;
+    }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      font-size: .68rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
+    .badge-high    { background: var(--green-bg);  color: var(--green); }
+    .badge-medium  { background: var(--yellow-bg); color: var(--yellow); }
+    .badge-standard{ background: var(--blue-bg);   color: var(--blue-text); }
+    .badge-ready   { background: var(--green-bg);  color: var(--green); }
+    .badge-notready{ background: var(--orange-bg); color: var(--orange); }
+    .badge-small   { background: var(--purple-bg); color: var(--purple); }
+    .badge-large   { background: var(--red-bg);    color: var(--red); }
+    .badge-medium-size { background: var(--blue-bg); color: var(--blue-text); }
+
+    /* ── Lead Status badges ── */
+
+    /* ── Action buttons ── */
+    .act-btn {
+      padding: 4px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: .85rem;
+      line-height: 1;
+      cursor: pointer;
+      transition: background .12s;
+      color: var(--text);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .act-btn:hover { background: #f0f4f8; }
+    .act-btn.danger { color: var(--red); border-color: #f5c6cb; }
+    .act-btn.danger:hover { background: var(--red-bg); }
+    .act-btn.emails { color: var(--accent); border-color: #b3d4f5; }
+    .act-btn.emails:hover { background: var(--blue-bg); }
+    .act-btn.archive { color: #744210; border-color: #f6d860; }
+    .act-btn.archive:hover { background: #fef9e7; }
+    .act-btn.unarchive { color: #276221; border-color: #93c49a; }
+    .act-btn.unarchive:hover { background: #e8f8e8; }
+    .act-btn.hot     { color: #c0392b; border-color: #f5c6cb; }
+    .act-btn.hot:hover { background: #fdecea; }
+    .act-btn.not-hot { color: #aaa; border-color: #ddd; }
+    .act-btn.not-hot:hover { background: #fdecea; color: #c0392b; }
+    tr.lead-hot td { background: #fff0ee !important; }
+
+    .fetch-date-btn {
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid #b3d4f5;
+      background: #fff;
+      color: var(--accent);
+      font-size: .72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .12s;
+    }
+    .fetch-date-btn:hover { background: var(--blue-bg); }
+    .fetch-spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid #dce3ec;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Filter banner ── */
+    .filter-banner {
+      display: flex; align-items: center; gap: 10px;
+      background: #e8f0fb; border: 1px solid #b3d4f5; border-radius: 8px;
+      padding: 9px 16px; margin-bottom: 16px; font-size: .83rem; color: #1a365d;
+    }
+    .filter-banner strong { font-weight: 700; }
+    .filter-banner a {
+      margin-left: auto; color: var(--red); font-weight: 700;
+      text-decoration: none; font-size: .8rem; white-space: nowrap;
+    }
+    .filter-banner a:hover { text-decoration: underline; }
+
+    /* ── Search bar ── */
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-wrap svg {
+      position: absolute;
+      left: 11px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    #leadsSearch {
+      padding: 8px 12px 8px 34px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: .83rem;
+      font-family: inherit;
+      width: 280px;
+      outline: none;
+      background: #fff;
+      color: var(--text);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    #leadsSearch:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(46,134,222,.12);
+    }
+    #leadsSearch::placeholder { color: var(--muted); }
+    #searchClear {
+      position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+      background: none; border: none; cursor: pointer; color: var(--muted);
+      font-size: .9rem; line-height: 1; padding: 2px 4px; display: none;
+    }
+    #searchClear:hover { color: var(--text); }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 0;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    .no-search-results {
+      text-align: center;
+      padding: 40px 0;
+      color: var(--muted);
+      font-size: .88rem;
+      display: none;
+    }
+
+    /* ── Column toggle ── */
+    .col-toggle-wrap { position: relative; }
+    .btn-cols {
+      display: flex; align-items: center; gap: 6px;
+      padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px;
+      background: #fff; font-size: .83rem; font-weight: 600; cursor: pointer;
+      color: var(--text); transition: background .12s;
+      white-space: nowrap;
+    }
+    .btn-cols:hover { background: #f0f4f8; }
+    .btn-cols svg { flex-shrink: 0; }
+
+    .col-panel {
+      display: none; position: absolute; right: 0; top: calc(100% + 6px);
+      background: #fff; border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 14px 16px;
+      z-index: 200; min-width: 200px;
+    }
+    .col-panel.open { display: block; }
+    .col-panel-title {
+      font-size: .65rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .7px; color: var(--muted); margin-bottom: 10px;
+    }
+    .col-panel label {
+      display: flex; align-items: center; gap: 8px;
+      font-size: .82rem; padding: 5px 0; cursor: pointer;
+      color: var(--text); user-select: none;
+    }
+    .col-panel label:hover { color: var(--accent); }
+    .col-panel input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+    .col-panel .panel-sep { border: none; border-top: 1px solid var(--border); margin: 8px 0; }
+    .col-panel .panel-actions { display: flex; gap: 8px; margin-top: 4px; }
+    .col-panel .panel-actions button {
+      flex: 1; padding: 5px 0; border: 1px solid var(--border); border-radius: 5px;
+      background: #fff; font-size: .75rem; font-weight: 600; cursor: pointer;
+      color: var(--muted); transition: background .12s;
+    }
+    .col-panel .panel-actions button:hover { background: #f0f4f8; color: var(--text); }
+
+    /* hidden column */
+    .col-hidden { display: none !important; }
+
+    /* ── Modal overlay ── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.55);
+      z-index: 1000;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 36px 16px 36px;
+      overflow-y: auto;
+    }
+
+    .modal-card {
+      background: var(--card-bg);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 720px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.25);
+      position: relative;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 22px 28px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-header h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #1a365d;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 1.4rem;
+      color: var(--muted);
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .modal-close:hover { background: #f0f4f8; color: var(--text); }
+
+    /* ── Form inside modal ── */
+    .modal-body { padding: 24px 28px; display: flex; flex-direction: column; gap: 18px; }
+
+    /* ── Comments modal ── */
+    #commentsModal .modal-card { max-width: 560px; }
+    .comments-list {
+      padding: 0 28px 4px; max-height: 380px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .comment-item {
+      background: #f8fafc; border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px;
+    }
+    .comment-meta {
+      font-size: .72rem; color: var(--muted); margin-bottom: 5px;
+      display: flex; gap: 8px; align-items: center;
+    }
+    .comment-meta strong { color: var(--text); font-weight: 700; }
+    .comment-body { font-size: .83rem; color: var(--text); white-space: pre-wrap; line-height: 1.5; }
+    .comments-empty { padding: 24px 28px; color: var(--muted); font-size: .85rem; text-align: center; }
+    .comment-form {
+      padding: 16px 28px 24px; border-top: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .comment-form textarea {
+      width: 100%; min-height: 72px; resize: vertical;
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: .84rem; font-family: inherit;
+      outline: none; transition: border-color .15s;
+    }
+    .comment-form textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46,134,222,.1); }
+    .comment-form-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .btn-submit-comment {
+      background: var(--accent); color: #fff; border: none;
+      padding: 9px 22px; border-radius: 8px; font-size: .84rem;
+      font-weight: 700; cursor: pointer; transition: background .15s;
+    }
+    .btn-submit-comment:hover { background: var(--accent-h); }
+    .btn-submit-comment:disabled { opacity: .5; cursor: not-allowed; }
+
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+    .fg label {
+      display: block;
+      font-size: .7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .7px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .fg input[type="text"],
+    .fg input[type="email"],
+    .fg input[type="date"],
+    .fg input[type="url"],
+    .fg select,
+    .fg textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--text);
+      font-size: .85rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .15s;
+    }
+
+    .fg input:focus, .fg select:focus, .fg textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(46,134,222,.12);
+    }
+
+    .fg textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
+
+    .current-file {
+      margin-top: 5px;
+      font-size: .75rem;
+      color: var(--accent);
+    }
+
+    /* ── Derived fields display ── */
+    .derived-panel {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .derived-panel-title {
+      font-size: .65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .derived-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+
+    .derived-item label {
+      display: block;
+      font-size: .65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .derived-val {
+      font-size: .82rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: #eef1f6;
+      color: var(--muted);
+      min-height: 32px;
+      display: flex;
+      align-items: center;
+    }
+
+    .derived-val.ready      { background: var(--green-bg);  color: var(--green); }
+    .derived-val.not-ready  { background: var(--orange-bg); color: var(--orange); }
+    .derived-val.small      { background: var(--purple-bg); color: var(--purple); }
+    .derived-val.medium     { background: var(--blue-bg);   color: var(--blue-text); }
+    .derived-val.large      { background: var(--red-bg);    color: var(--red); }
+    .derived-val.high       { background: var(--green-bg);  color: var(--green); }
+    .derived-val.medium-int { background: var(--yellow-bg); color: var(--yellow); }
+    .derived-val.standard   { background: var(--blue-bg);   color: var(--blue-text); }
+    .derived-val.compliance { background: #f0f4ff;          color: #3b5bdb; }
+    .derived-val.region-us  { background: var(--green-bg);  color: var(--green); }
+    .derived-val.region-int { background: var(--orange-bg); color: var(--orange); }
+
+    /* ── Modal footer ── */
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 18px 28px 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-cancel {
+      padding: 9px 22px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--text);
+      font-size: .85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-cancel:hover { background: #f0f4f8; }
+
+    .btn-save {
+      padding: 9px 28px;
+      border: none;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+      font-size: .85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-save:hover { background: var(--accent-h); }
+  </style>
+</head>
+<body>
+
+<!-- ── Top navigation ── -->
+<nav class="topnav">
+  <div class="topnav-brand">Email Playlist Curator</div>
+  <div class="topnav-links">
+    <a href="{{ url_for('leads') }}" class="{{ 'active' if not show_converted else '' }}">Leads</a>
+    <a href="{{ url_for('index') }}">Email Curator</a>
+    <a href="{{ url_for('calendar_page') }}">Calendar</a>
+    <a href="{{ url_for('email_templates') }}">Templates</a>
+    <a href="{{ url_for('variables_page') }}">Variables</a>
+    <a href="{{ url_for('profile') }}">Profile</a>
+    <a href="{{ url_for('bulk_upload_page') }}">Bulk Upload</a>
+  </div>
+  <div class="topnav-user">
+    <strong>{{ current_user.name }}</strong>
+    <span style="font-size:.7rem;padding:2px 8px;border-radius:10px;font-weight:700;
+      {% if current_user.role == 'Administrator' %}background:#e65100;color:#fff;
+      {% else %}background:#2e86de;color:#fff;{% endif %}">
+      {{ current_user.role }}
+    </span>
+    <span class="sep">|</span>
+    <a href="{{ url_for('change_password') }}">Change Password</a>
+    <span class="sep">|</span>
+    <a href="{{ url_for('logout') }}">Sign Out</a>
+  </div>
+</nav>
+
+<!-- ── Main content ── -->
+<div class="container">
+  {% if filter_sent_on %}
+  <div class="filter-banner">
+    <span>&#128197; Showing leads with emails <strong>sent on {{ filter_sent_on }}</strong></span>
+    <a href="{{ url_for('leads', view=view) }}">&#x2715; Clear filter</a>
+  </div>
+  {% elif filter_due_on %}
+  <div class="filter-banner">
+    <span>&#128197; Showing leads with emails <strong>due on {{ filter_due_on }}</strong></span>
+    <a href="{{ url_for('leads', view=view) }}">&#x2715; Clear filter</a>
+  </div>
+  {% endif %}
+
+  <div class="page-header">
+    <h1>{% if show_converted %}Converted Leads{% elif show_archived %}Archived Leads{% elif show_all %}All Leads{% elif my_leads %}My Leads{% else %}Leads{% endif %}</h1>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="search-wrap">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="text" id="leadsSearch" placeholder="Search leads…" oninput="filterLeads(); document.getElementById('searchClear').style.display = this.value ? 'block' : 'none';" />
+        <button id="searchClear" onclick="clearSearch()" title="Clear search">&#x2715;</button>
+      </div>
+      <div class="col-toggle-wrap">
+        <button class="btn-cols" onclick="toggleColPanel(event)" id="btnCols">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+            <rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+          </svg>
+          Columns
+        </button>
+        <div class="col-panel" id="colPanel">
+          <div class="col-panel-title">Show / Hide Columns</div>
+          <div id="colCheckboxes"></div>
+          <hr class="panel-sep">
+          <div class="panel-actions">
+            <button onclick="setAllCols(true)">Show all</button>
+            <button onclick="setAllCols(false)">Hide all</button>
+          </div>
+        </div>
+      </div>
+      {% set _sf = ('&sent_on=' ~ filter_sent_on) if filter_sent_on else '' %}
+      {% set _df = ('&due_on='  ~ filter_due_on)  if filter_due_on  else '' %}
+      <div class="leads-toggle">
+        <a href="{{ url_for('leads', view='active') }}{{ _sf }}{{ _df }}"
+           class="{{ 'active' if view == 'active' else '' }}">Active</a>
+        <a href="{{ url_for('leads', view='my') }}{{ _sf }}{{ _df }}"
+           class="{{ 'active' if view == 'my' else '' }}">My</a>
+        <a href="{{ url_for('leads', view='all') }}{{ _sf }}{{ _df }}"
+           class="{{ 'active' if view == 'all' else '' }}">All</a>
+        <a href="{{ url_for('leads', view='converted') }}"
+           class="{{ 'active' if view == 'converted' else '' }}">Converted</a>
+        <a href="{{ url_for('leads', view='archived') }}"
+           class="{{ 'active' if view == 'archived' else '' }}" style="border-left:1px solid var(--border)">Archived</a>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+        <label for="rowsPerPage" style="font-size:.78rem;font-weight:600;color:var(--muted);white-space:nowrap">Rows</label>
+        <select id="rowsPerPage" onchange="applyRowLimit()" style="
+          border:1px solid var(--border);border-radius:7px;padding:7px 10px;
+          font-size:.82rem;font-family:inherit;background:#fff;color:var(--text);
+          outline:none;cursor:pointer;transition:border-color .15s;">
+          <option value="10">10</option>
+          <option value="5">5</option>
+          <option value="30">30</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </div>
+      <button class="btn-new" onclick="openCreate()">+ New Lead</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    {% if leads %}
+    <table>
+      <thead>
+        <tr>
+          <th data-col="index">#</th>
+          <th data-col="name">Name</th>
+          <th data-col="company">Company</th>
+          <th data-col="email">Email</th>
+          <th data-col="tags">Tags</th>
+          <th data-col="country">Country</th>
+          <th data-col="bdr">BDR</th>
+          <th data-col="lead_status">Status</th>
+          <th data-col="received" class="sortable" onclick="sortByCol('received')">Received<span class="sort-arrow"></span></th>
+          <th data-col="target_date">Target Date</th>
+          <th data-col="last_sent" class="sortable" onclick="sortByCol('last_sent')">Last Sent<span class="sort-arrow"></span></th>
+          <th data-col="next_due" class="sortable" onclick="sortByCol('next_due')">Next Due<span class="sort-arrow"></span></th>
+          <th data-col="comments">Comments</th>
+          <th data-col="proposal">Proposal</th>
+          <th data-col="salesforce">SF</th>
+          <th data-col="actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lead in leads %}
+        <tr data-search="{{ [
+              lead.first_name, lead.last_name, lead.company_name, lead.email,
+              lead.lead_type, lead.company_size, lead.readiness,
+              lead.compliance_standard, lead.region, lead.country,
+              lead.lead_bdr, lead.received_date, lead.estimated_target_date,
+              last_sent_map.get(lead.id, {}).get('sent_on', ''),
+              ('email ' ~ last_sent_map.get(lead.id, {}).get('email_number', '')) if last_sent_map.get(lead.id) else ''
+            ] | select | join(' ') | lower }}"
+            data-received="{{ lead.received_date or '' }}"
+            data-next-due="{{ next_due_map.get(lead.id) or ('9999-12-31' if (not next_due_map.get(lead.id)) and last_sent_map.get(lead.id, {}).get('email_number', 0) >= 6 else '') }}"
+            data-last-sent="{{ last_sent_map.get(lead.id, {}).get('sent_on', '') }}"
+            {% if lead.is_hot %}class="lead-hot"{% endif %}>
+          <td data-col="index" class="td-muted">{{ loop.index }}</td>
+          <td data-col="name" class="td-name">{{ lead.first_name }} {{ lead.last_name }}</td>
+          <td data-col="company">{{ lead.company_name or '—' }}</td>
+          <td data-col="email" class="td-muted">{{ lead.email or '—' }}</td>
+
+          <td data-col="tags" style="white-space:nowrap">
+            {% set lt = lead.lead_type or '' %}
+            {% if lt == 'High-Intent' %}<span class="badge badge-high">{{ lt }}</span>
+            {% elif lt == 'Medium-Intent' %}<span class="badge badge-medium">{{ lt }}</span>
+            {% elif lt %}<span class="badge badge-standard">{{ lt }}</span>{% endif %}
+            {% set sz = lead.company_size or '' %}
+            {% if sz == 'Small' %}<span class="badge badge-small">{{ sz }}</span>
+            {% elif sz == 'Medium' %}<span class="badge badge-medium-size">{{ sz }}</span>
+            {% elif sz == 'Large' %}<span class="badge badge-large">{{ sz }}</span>{% endif %}
+            {% if lead.readiness == 'Ready' %}<span class="badge badge-ready">Ready</span>
+            {% elif lead.readiness == 'Not Ready' %}<span class="badge badge-notready">Not Ready</span>{% endif %}
+            {% if lead.compliance_standard %}<span class="badge badge-standard">{{ lead.compliance_standard }}</span>{% endif %}
+            {% if lead.region %}<span class="badge badge-standard">{{ lead.region }}</span>{% endif %}
+          </td>
+          <td data-col="country" class="td-muted">{{ lead.country or '—' }}</td>
+
+          <td data-col="bdr">{{ lead.lead_bdr or '—' }}</td>
+
+          <td data-col="lead_status">
+            {% set st = lead.lead_status or '' %}
+            {% if st %}{{ st }}{% else %}—{% endif %}
+          </td>
+
+          <td data-col="received" class="td-muted">{{ lead.received_date | date_display }}</td>
+          <td data-col="target_date" class="td-muted">
+            {% if lead.estimated_target_date %}
+              {{ lead.estimated_target_date | date_display }}
+            {% elif lead.proposal_filename %}
+              <button class="fetch-date-btn" onclick="fetchTargetDate({{ lead.id }}, this)"
+                      title="Extract target date from proposal">Fetch</button>
+            {% else %}—{% endif %}
+          </td>
+
+          {% set ls = last_sent_map.get(lead.id) %}
+          <td data-col="last_sent" class="td-muted">
+            {% if ls %}
+              <span style="font-weight:700;color:var(--text)">Email {{ ls.email_number }}</span><br>
+              <span style="font-size:.75rem">{{ ls.sent_on | date_display }}</span>
+            {% else %}—{% endif %}
+          </td>
+
+          {% set nd = next_due_map.get(lead.id) %}
+          {% set cadence_done = (not nd) and ls and ls.email_number >= 6 %}
+          <td data-col="next_due" class="td-muted"
+              data-next-due="{{ nd if nd else ('9999-12-31' if cadence_done else '') }}">
+            {% if nd %}
+              {{ nd | date_display }}
+            {% elif cadence_done %}
+              <span style="color:#27ae60;font-weight:600;font-size:.8rem;">&#10003; Cadence Complete</span>
+            {% else %}—{% endif %}
+          </td>
+
+          {% set lc = latest_comment_map.get(lead.id) %}
+          <td data-col="comments" style="max-width:200px">
+            {% if lc %}
+              <div style="font-size:.75rem;color:var(--muted);margin-bottom:3px">
+                {{ lc.user_name }} &middot; {{ lc.created_at[:10] }}
+              </div>
+              <div style="font-size:.78rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px"
+                   title="{{ lc.comment }}">{{ lc.comment }}</div>
+            {% endif %}
+            <button class="act-btn" style="margin-top:{% if lc %}5px{% else %}0{% endif %}"
+                    onclick="openComments({{ lead.id }}, '{{ (lead.first_name ~ ' ' ~ lead.last_name) | e }}')">
+              &#128172; {% if lc %}View{% else %}Add{% endif %}
+            </button>
+          </td>
+
+          <td data-col="proposal">
+            {% if lead.proposal_filename %}
+              <a href="{{ lead.proposal_filename }}" target="_blank" rel="noopener"
+                 style="color:var(--accent);font-size:.78rem;font-weight:600;">Open ↗</a>
+            {% else %}—{% endif %}
+          </td>
+
+          <td data-col="salesforce">
+            {% if lead.salesforce_url %}
+              <a href="{{ lead.salesforce_url }}" target="_blank" rel="noopener"
+                 title="Open in Salesforce"
+                 style="color:#0070d2;font-size:.78rem;font-weight:600;">SF ↗</a>
+            {% else %}—{% endif %}
+          </td>
+
+          <td data-col="actions" style="white-space:nowrap">
+            {% if not lead.archived %}
+            <a href="{{ url_for('lead_emails', lead_id=lead.id) }}"
+               class="act-btn emails" title="Open emails">&#9993;</a>
+            <button class="act-btn" onclick="openEdit({{ lead.id }})" title="Edit lead">&#9998;</button>
+            {% endif %}
+            <button class="act-btn {{ 'hot' if lead.is_hot else 'not-hot' }}"
+                    onclick="toggleHot({{ lead.id }}, this)"
+                    title="{{ 'Unmark hot' if lead.is_hot else 'Mark as hot' }}">&#128293;</button>
+            <button class="act-btn {{ 'unarchive' if lead.archived else 'archive' }}"
+                    onclick="toggleArchive({{ lead.id }}, this)"
+                    title="{{ 'Unarchive' if lead.archived else 'Archive' }}">
+              {% if lead.archived %}&#128228;{% else %}&#128230;{% endif %}
+            </button>
+            <form method="post" action="{{ url_for('delete_lead', lead_id=lead.id) }}"
+                  style="display:inline"
+                  onsubmit="return confirm('Delete this lead? This cannot be undone.')">
+              <button type="submit" class="act-btn danger" title="Delete lead">&#128465;</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        <tr id="noSearchResults" style="display:none">
+          <td colspan="19" class="no-search-results" style="display:table-cell">
+            No leads match your search.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      No leads yet. Click <strong>+ New Lead</strong> to add one.
+    </div>
+    {% endif %}
+  </div>
+
+  {% if leads %}
+  <div class="pagination-bar" id="paginationBar">
+    <span class="pagination-info" id="paginationInfo"></span>
+    <div class="pagination-controls" id="paginationControls"></div>
+  </div>
+  {% endif %}
+</div>
+
+
+<!-- ── Modal ── -->
+<div id="leadModal" class="modal-overlay" style="display:none" onclick="overlayClick(event)">
+  <div class="modal-card">
+
+    <div class="modal-header">
+      <h2 id="modalTitle">New Lead</h2>
+      <button class="modal-close" onclick="closeModal()">&#x2715;</button>
+    </div>
+
+    <form id="leadForm" method="post"
+          action="{{ url_for('create_lead') }}">
+      <div class="modal-body">
+
+        <!-- Contact -->
+        <div class="form-row">
+          <div class="fg">
+            <label>First Name <span style="color:#e53e3e">*</span></label>
+            <input type="text" name="first_name" id="f_first_name" required />
+          </div>
+          <div class="fg">
+            <label>Last Name <span style="color:#e53e3e">*</span></label>
+            <input type="text" name="last_name" id="f_last_name" required />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="fg">
+            <label>Company Name</label>
+            <input type="text" name="company_name" id="f_company_name" />
+          </div>
+          <div class="fg">
+            <label>Email</label>
+            <input type="email" name="email" id="f_email" />
+          </div>
+        </div>
+
+        <div class="fg">
+          <label>CC Emails <span style="color:#888;font-weight:400;font-size:.8rem">(comma-separated, added to every email)</span></label>
+          <input type="text" name="cc_emails" id="f_cc_emails"
+                 placeholder="alice@example.com, bob@example.com" />
+        </div>
+
+        <div class="form-row">
+          <div class="fg">
+            <label>Country</label>
+            <select name="country" id="f_country">
+              {% for c in country_list %}
+              <option value="{{ c }}"{% if c == 'United States' %} selected{% endif %}>{{ c }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <!-- Textareas -->
+        <div class="fg">
+          <label>Lead Comments</label>
+          <textarea name="lead_comments" id="f_lead_comments"
+                    placeholder="Paste the full lead comments here…"></textarea>
+        </div>
+
+        <div class="fg">
+          <label>Lead Form Request</label>
+          <textarea name="lead_form_request" id="f_lead_form_request"
+                    placeholder="Paste the lead form request text here…"></textarea>
+        </div>
+
+        <!-- Derived display -->
+        <div class="derived-panel">
+          <div class="derived-panel-title">Auto-Derived Fields (updated as you type)</div>
+          <div class="derived-grid">
+            <div class="derived-item">
+              <label>Readiness</label>
+              <div class="derived-val" id="dv_readiness">—</div>
+            </div>
+            <div class="derived-item">
+              <label>Company Size</label>
+              <div class="derived-val" id="dv_size">—</div>
+            </div>
+            <div class="derived-item">
+              <label>Lead Type</label>
+              <div class="derived-val" id="dv_type">—</div>
+            </div>
+            <div class="derived-item">
+              <label>Compliance</label>
+              <div class="derived-val" id="dv_compliance">—</div>
+            </div>
+            <div class="derived-item">
+              <label>Region</label>
+              <div class="derived-val" id="dv_region">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BDR + Dates -->
+        <div class="form-row">
+          <div class="fg">
+            <label>Lead BDR</label>
+            <select name="lead_bdr" id="f_lead_bdr">
+              <option value="">Select…</option>
+              {% for bdr in bdrs %}
+              <option value="{{ bdr.name }}">{{ bdr.name }}{% if bdr.email %} — {{ bdr.email }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="fg">
+            <label>Received Date</label>
+            <input type="date" name="received_date" id="f_received_date" value="{{ today_str }}" />
+          </div>
+          <div class="fg">
+            <label>Estimated Target Date</label>
+            <input type="date" name="estimated_target_date" id="f_target_date" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <!-- Lead Status -->
+          <div class="fg">
+            <label>Lead Status</label>
+            <select name="lead_status" id="f_lead_status">
+              <option value="">— Select Status —</option>
+              <option value="Actively Working">Actively Working</option>
+              <option value="Duplicate">Duplicate</option>
+              <option value="New">New</option>
+              <option value="Meeting Scheduled">Meeting Scheduled</option>
+              <option value="Converted">Converted</option>
+              <option value="Nurture">Nurture</option>
+              <option value="Not a Fit">Not a Fit</option>
+              <option value="Recycling">Recycling</option>
+            </select>
+          </div>
+
+          <!-- Proposal URL -->
+          <div class="fg">
+            <label>Self-Service Proposal Link</label>
+            <input type="url" name="proposal_url" id="f_proposal"
+                   placeholder="https://…" />
+          </div>
+
+          <!-- Salesforce URL -->
+          <div class="fg">
+            <label>Salesforce Link</label>
+            <input type="url" name="salesforce_url" id="f_salesforce_url"
+                   placeholder="https://…" />
+          </div>
+        </div>
+
+      </div><!-- /modal-body -->
+
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn-save">Save Lead</button>
+      </div>
+    </form>
+
+  </div><!-- /modal-card -->
+</div><!-- /modal-overlay -->
+
+
+<script>
+  /* ── Derivation logic ── */
+  function resolveRange(s) {
+    s = s.trim();
+    let m;
+    if ((m = s.match(/less\s+than\s+(\d+)/i)))  return [0, parseInt(m[1]) - 1];
+    if ((m = s.match(/more\s+than\s+(\d+)/i)))  return [parseInt(m[1]) + 1, Infinity];
+    if ((m = s.match(/(\d+)\s+to\s+(\d+)/i)))   return [parseInt(m[1]), parseInt(m[2])];
+    if ((m = s.match(/^(\d+)$/)))               return [parseInt(m[1]), parseInt(m[1])];
+    return null;
+  }
+
+  function deriveSize(text) {
+    let ar = null, er = null;
+    let m = text.match(/Assets\s*:\s*([^,\n]+)/i);
+    if (m) ar = resolveRange(m[1]);
+    m = text.match(/Employees\s*:\s*([^,\n]+)/i);
+    if (m) er = resolveRange(m[1]);
+
+    if (ar && ar[1] < 50)   return 'Small';
+    if (er && er[1] < 25)   return 'Small';
+
+    const am = ar && ar[0] >= 51 && ar[1] <= 250;
+    const em = er && er[0] >= 26 && er[1] <= 100;
+    if (am || em)           return 'Medium';
+    if (ar || er)           return 'Large';
+    return '';
+  }
+
+  function deriveReadiness(text) {
+    const m = text.match(/Requirement\s+Ready\s*:\s*([\d.]+)\s*%/i);
+    if (m) return parseFloat(m[1]) > 60 ? 'Ready' : 'Not Ready';
+    return '';
+  }
+
+  function deriveLeadType(text) {
+    if (text.includes('However, they were blocked'))               return 'Medium-Intent';
+    if (text.includes('This user was successful in creating an account.')) return 'High-Intent';
+    if (text.includes('completed an additional assessment'))        return 'High-Intent';
+    if (text.includes('Assistance required'))                      return 'Standard-Intent';
+    if (text.trim())                                               return 'Standard-Intent';
+    return '';
+  }
+
+  const _CERT_MAP = {
+    'cmmc':'CMMC','iso 27001':'ISO 27001','iso27001':'ISO 27001','iso-27001':'ISO 27001',
+    'pci dss':'PCI DSS','pci-dss':'PCI DSS','pcidss':'PCI DSS',
+    'soc 2':'SOC 2','soc2':'SOC 2','soc-2':'SOC 2',
+  };
+  function deriveCompliance(text) {
+    const m = text.match(/Certification\s*:\s*([^,\n]+)/i);
+    if (!m) return '';
+    const raw = m[1].trim();
+    const key = raw.toLowerCase();
+    if (_CERT_MAP[key]) return _CERT_MAP[key];
+    for (const [k, v] of Object.entries(_CERT_MAP)) {
+      if (key.includes(k)) return v;
+    }
+    return raw;
+  }
+
+  const _WESTERN = new Set([
+    'us','usa','u.s.','u.s.a.','united states','united states of america','america',
+    'albania','andorra','austria','belarus','belgium','bosnia','herzegovina',
+    'bulgaria','croatia','cyprus','czech republic','czechia','denmark','estonia',
+    'finland','france','germany','greece','hungary','iceland','ireland','italy',
+    'kosovo','latvia','liechtenstein','lithuania','luxembourg','malta','moldova',
+    'monaco','montenegro','netherlands','north macedonia','norway','poland',
+    'portugal','romania','russia','san marino','serbia','slovakia','slovenia',
+    'spain','sweden','switzerland','ukraine','united kingdom','uk','great britain',
+    'england','scotland','wales','northern ireland','vatican city',
+    'canada','mexico','guatemala','belize','honduras','el salvador',
+    'nicaragua','costa rica','panama','cuba','jamaica','haiti',
+    'dominican republic','puerto rico','trinidad and tobago','barbados',
+    'bahamas','grenada','saint lucia',
+  ]);
+  function deriveRegion(country) {
+    if (!country || !country.trim()) return '';
+    const c = country.trim().toLowerCase();
+    if (_WESTERN.has(c)) return 'US';
+    for (const name of _WESTERN) {
+      if (c.includes(name) || name.includes(c)) return 'US';
+    }
+    return 'International';
+  }
+
+  const SIZE_CLASS  = { 'Small':'small', 'Medium':'medium', 'Large':'large' };
+  const RDY_CLASS   = { 'Ready':'ready', 'Not Ready':'not-ready' };
+  const TYPE_CLASS  = { 'High-Intent':'high', 'Medium-Intent':'medium-int', 'Standard-Intent':'standard' };
+
+  function setDerived(elId, value, classMap) {
+    const el = document.getElementById(elId);
+    el.textContent = value || '—';
+    el.className = 'derived-val';
+    if (value && classMap && classMap[value]) el.classList.add(classMap[value]);
+  }
+
+  function setDerivedRaw(elId, value, cssClass) {
+    const el = document.getElementById(elId);
+    el.textContent = value || '—';
+    el.className = 'derived-val';
+    if (value && cssClass) el.classList.add(cssClass);
+  }
+
+  function updateDerived() {
+    const comments  = document.getElementById('f_lead_comments').value;
+    const formReq   = document.getElementById('f_lead_form_request').value;
+    const country   = document.getElementById('f_country').value;
+    setDerived('dv_readiness',  deriveReadiness(comments),  RDY_CLASS);
+    setDerived('dv_size',       deriveSize(comments),       SIZE_CLASS);
+    setDerived('dv_type',       deriveLeadType(formReq),    TYPE_CLASS);
+    const compliance = deriveCompliance(comments);
+    setDerivedRaw('dv_compliance', compliance, compliance ? 'compliance' : '');
+    const region = deriveRegion(country);
+    setDerivedRaw('dv_region', region, region === 'US' ? 'region-us' : region === 'International' ? 'region-int' : '');
+  }
+
+  /* ── Modal open/close ── */
+  function openCreate() {
+    document.getElementById('modalTitle').textContent = 'New Lead';
+    document.getElementById('leadForm').setAttribute('action', '{{ url_for("create_lead") }}');
+    clearForm();
+    updateDerived();
+    document.getElementById('leadModal').style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function showToast(msg, duration) {
+    let t = document.getElementById('toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'toast';
+      t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);' +
+        'background:#333;color:#fff;padding:10px 22px;border-radius:8px;font-size:.9rem;' +
+        'z-index:9999;opacity:0;transition:opacity .3s;pointer-events:none;';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.style.opacity = '1';
+    clearTimeout(t._tid);
+    t._tid = setTimeout(() => { t.style.opacity = '0'; }, duration || 3000);
+  }
+
+  async function fetchTargetDate(leadId, btn) {
+    // Block re-entry immediately before any await
+    btn.disabled = true;
+    btn.onclick  = null;
+    btn.textContent = '…';
+
+    // Give the browser one paint frame so the button change is visible
+    await new Promise(r => requestAnimationFrame(r));
+
+    const td = btn.closest('td');
+    td.innerHTML = '<span class="fetch-spinner"></span>';
+
+    // Another frame so the spinner renders before the blocking network call
+    await new Promise(r => requestAnimationFrame(r));
+
+    function restoreBtn(msg) {
+      const b = document.createElement('button');
+      b.className   = 'fetch-date-btn';
+      b.textContent = 'Fetch';
+      b.title       = msg || 'Click to retry';
+      b.onclick     = function() { fetchTargetDate(leadId, b); };
+      td.innerHTML  = '';
+      td.appendChild(b);
+      if (msg) showToast('Fetch failed: ' + msg, 6000);
+    }
+
+    try {
+      const res  = await fetch('/leads/' + leadId + '/fetch-target-date', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok) {
+        td.textContent = data.date_display;
+        showToast('Target date updated: ' + data.date_display, 4000);
+      } else {
+        restoreBtn(data.error || 'Server error');
+      }
+    } catch (e) {
+      restoreBtn('Network error: ' + e.message);
+    }
+  }
+
+  async function toggleHot(id, btn) {
+    btn.disabled = true;
+    const res  = await fetch(`/leads/${id}/hot`, { method: 'POST' });
+    const data = await res.json();
+    btn.disabled = false;
+    if (data.ok) {
+      const hot = !!data.is_hot;
+      const tr  = btn.closest('tr');
+      tr.classList.toggle('lead-hot', hot);
+      btn.className = 'act-btn ' + (hot ? 'hot' : 'not-hot');
+      btn.title = hot ? 'Unmark hot' : 'Mark as hot';
+    }
+  }
+
+  async function toggleArchive(id, btn) {
+    btn.disabled = true;
+    const res  = await fetch(`/leads/${id}/archive`, { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      btn.closest('tr').style.transition = 'opacity .3s';
+      btn.closest('tr').style.opacity = '0';
+      setTimeout(() => location.reload(), 300);
+    } else {
+      btn.disabled = false;
+      alert('Failed to update archive status.');
+    }
+  }
+
+  function openEdit(id) {
+    fetch('/leads/' + id)
+      .then(r => r.json())
+      .then(d => {
+        document.getElementById('modalTitle').textContent = 'Edit Lead';
+        document.getElementById('leadForm').setAttribute('action', '/leads/' + id + '/edit');
+
+        document.getElementById('f_first_name').value      = d.first_name || '';
+        document.getElementById('f_last_name').value       = d.last_name  || '';
+        document.getElementById('f_company_name').value    = d.company_name || '';
+        document.getElementById('f_email').value           = d.email || '';
+        document.getElementById('f_country').value         = d.country || 'United States';
+        document.getElementById('f_lead_comments').value   = d.lead_comments || '';
+        document.getElementById('f_lead_form_request').value = d.lead_form_request || '';
+        document.getElementById('f_lead_bdr').value        = d.lead_bdr || '';
+        document.getElementById('f_received_date').value   = d.received_date || '';
+        document.getElementById('f_target_date').value     = d.estimated_target_date || '';
+        document.getElementById('f_lead_status').value    = d.lead_status || '';
+
+        document.getElementById('f_proposal').value       = d.proposal_filename || '';
+        document.getElementById('f_cc_emails').value      = d.cc_emails || '';
+        document.getElementById('f_salesforce_url').value = d.salesforce_url || '';
+
+        updateDerived();
+        document.getElementById('leadModal').style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+      });
+  }
+
+  function closeModal() {
+    document.getElementById('leadModal').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  function overlayClick(e) {
+    if (e.target === document.getElementById('leadModal')) closeModal();
+  }
+
+  function clearForm() {
+    ['f_first_name','f_last_name','f_company_name','f_email',
+     'f_lead_comments','f_lead_form_request','f_lead_bdr','f_target_date',
+     'f_cc_emails','f_salesforce_url'
+    ].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('f_country').value = 'United States';
+    document.getElementById('f_received_date').value = '{{ today_str }}';
+    document.getElementById('f_proposal').value = '';
+    document.getElementById('f_lead_status').value = '';
+  }
+
+  /* ── Column visibility ── */
+  const COLUMNS = [
+    { key: 'index',       label: '#',           locked: false },
+    { key: 'name',        label: 'Name',        locked: true  },
+    { key: 'company',     label: 'Company',     locked: false },
+    { key: 'email',       label: 'Email',       locked: false },
+    { key: 'tags',        label: 'Tags',        locked: false },
+    { key: 'country',     label: 'Country',     locked: false },
+    { key: 'bdr',         label: 'BDR',         locked: false },
+    { key: 'lead_status', label: 'Status',      locked: false },
+    { key: 'received',    label: 'Received',    locked: false },
+    { key: 'target_date', label: 'Target Date', locked: false },
+    { key: 'last_sent',   label: 'Last Sent',   locked: false },
+    { key: 'next_due',    label: 'Next Due',    locked: false },
+    { key: 'comments',    label: 'Comments',    locked: false },
+    { key: 'proposal',    label: 'Proposal',    locked: true  },
+    { key: 'actions',     label: 'Actions',     locked: true  },
+  ];
+
+  let colVisibility = {};   // key → true/false
+  let _savePrefTimer = null;
+
+  function applyColVisibility() {
+    COLUMNS.forEach(({ key }) => {
+      const visible = colVisibility[key] !== false;
+      document.querySelectorAll(`[data-col="${key}"]`).forEach(el => {
+        el.classList.toggle('col-hidden', !visible);
+      });
+    });
+  }
+
+  function buildColPanel() {
+    const wrap = document.getElementById('colCheckboxes');
+    wrap.innerHTML = '';
+    COLUMNS.forEach(({ key, label, locked }) => {
+      const lbl = document.createElement('label');
+      const cb  = document.createElement('input');
+      cb.type    = 'checkbox';
+      cb.checked = colVisibility[key] !== false;
+      cb.disabled = locked;
+      if (!locked) {
+        cb.onchange = () => {
+          colVisibility[key] = cb.checked;
+          applyColVisibility();
+          schedSavePrefs();
+        };
+      }
+      lbl.appendChild(cb);
+      lbl.appendChild(document.createTextNode(' ' + label + (locked ? ' (always shown)' : '')));
+      if (locked) lbl.style.color = 'var(--muted)';
+      wrap.appendChild(lbl);
+    });
+  }
+
+  function schedSavePrefs() {
+    clearTimeout(_savePrefTimer);
+    _savePrefTimer = setTimeout(savePrefs, 600);
+  }
+
+  function savePrefs() {
+    fetch('/api/preferences', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ leads_columns: colVisibility }),
+    });
+  }
+
+  function setAllCols(visible) {
+    COLUMNS.forEach(({ key, locked }) => {
+      if (!locked) colVisibility[key] = visible;
+    });
+    buildColPanel();
+    applyColVisibility();
+    schedSavePrefs();
+  }
+
+  function toggleColPanel(e) {
+    e.stopPropagation();
+    document.getElementById('colPanel').classList.toggle('open');
+  }
+
+  async function initColVisibility() {
+    try {
+      const res  = await fetch('/api/preferences');
+      const data = await res.json();
+      colVisibility = data.leads_columns || {};
+    } catch (_) {
+      colVisibility = {};
+    }
+    buildColPanel();
+    applyColVisibility();
+  }
+
+  /* ── Search / filter ── */
+  // ── Filter persistence (localStorage) ──────────────────────────────────
+  const STORAGE_SEARCH = 'leads_search_q';
+  const STORAGE_MY     = 'leads_my';
+  const STORAGE_ROWS   = 'leads_rows_per_page';
+  const STORAGE_SORT   = 'leads_sort';
+  let _currentPage = 1;
+  let _sortCol = null, _sortDir = 'asc';
+
+  function sortByCol(col) {
+    if (_sortCol === col) {
+      _sortDir = _sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      _sortCol = col;
+      _sortDir = 'asc';
+    }
+
+    // Update header indicators
+    document.querySelectorAll('thead th.sortable').forEach(th => {
+      th.classList.remove('sort-asc', 'sort-desc');
+      if (th.getAttribute('onclick') === `sortByCol('${col}')`) {
+        th.classList.add(_sortDir === 'asc' ? 'sort-asc' : 'sort-desc');
+      }
+    });
+
+    // Sort rows in the tbody
+    const tbody = document.querySelector('tbody');
+    const rows  = Array.from(tbody.querySelectorAll('tr[data-search]'));
+    const attr  = col === 'received' ? 'data-received' : col === 'last_sent' ? 'data-last-sent' : 'data-next-due';
+
+    rows.sort((a, b) => {
+      const av = a.getAttribute(attr) || '';
+      const bv = b.getAttribute(attr) || '';
+      // Empty dates always last
+      if (!av && !bv) return 0;
+      if (!av) return 1;
+      if (!bv) return -1;
+      return _sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+    });
+
+    rows.forEach(r => tbody.appendChild(r));
+    localStorage.setItem(STORAGE_SORT, JSON.stringify({ col: _sortCol, dir: _sortDir }));
+    _currentPage = 1;
+    renderPage();
+  }
+
+  function getRowLimit() {
+    return parseInt(document.getElementById('rowsPerPage').value) || 10;
+  }
+
+  function applyRowLimit() {
+    localStorage.setItem(STORAGE_ROWS, getRowLimit());
+    _currentPage = 1;
+    renderPage();
+  }
+
+  function filterLeads() {
+    _currentPage = 1;
+    renderPage();
+    // Persist search text
+    const q = document.getElementById('leadsSearch').value.toLowerCase().trim();
+    if (q) localStorage.setItem(STORAGE_SEARCH, q);
+    else    localStorage.removeItem(STORAGE_SEARCH);
+  }
+
+  function clearSearch() {
+    document.getElementById('leadsSearch').value = '';
+    localStorage.removeItem(STORAGE_SEARCH);
+    filterLeads();
+  }
+
+  function goToPage(p) {
+    _currentPage = p;
+    renderPage();
+  }
+
+  function renderPage() {
+    const q       = document.getElementById('leadsSearch').value.toLowerCase().trim();
+    const perPage = getRowLimit();
+    const allRows = Array.from(document.querySelectorAll('tbody tr[data-search]'));
+
+    // Filter
+    const matched = allRows.filter(r => !q || r.dataset.search.includes(q));
+    const total   = matched.length;
+    const pages   = Math.max(1, Math.ceil(total / perPage));
+    if (_currentPage > pages) _currentPage = pages;
+
+    const start = (_currentPage - 1) * perPage;
+    const end   = start + perPage;
+
+    // Show / hide rows
+    allRows.forEach(r => r.style.display = 'none');
+    matched.forEach((r, i) => r.style.display = (i >= start && i < end) ? '' : 'none');
+
+    // No-results row
+    const noResults = document.getElementById('noSearchResults');
+    if (noResults) noResults.style.display = (total === 0 && q) ? '' : 'none';
+
+    // Info text
+    const info = document.getElementById('paginationInfo');
+    if (info) {
+      if (total === 0) {
+        info.textContent = '';
+      } else {
+        const from = start + 1, to = Math.min(end, total);
+        info.textContent = `Showing ${from}–${to} of ${total} lead${total !== 1 ? 's' : ''}`;
+      }
+    }
+
+    // Page buttons
+    buildPaginationControls(pages);
+  }
+
+  function buildPaginationControls(pages) {
+    const bar = document.getElementById('paginationControls');
+    if (!bar) return;
+    bar.innerHTML = '';
+    if (pages <= 1) return;
+
+    const cur = _currentPage;
+
+    function btn(label, page, isActive, disabled) {
+      const b = document.createElement('button');
+      b.className = 'pg-btn' + (isActive ? ' active' : '');
+      b.textContent = label;
+      b.disabled = !!disabled;
+      if (!disabled && !isActive) b.addEventListener('click', () => goToPage(page));
+      return b;
+    }
+
+    // Prev
+    bar.appendChild(btn('‹', cur - 1, false, cur === 1));
+
+    // Page numbers with ellipsis
+    const pageNums = [];
+    if (pages <= 7) {
+      for (let i = 1; i <= pages; i++) pageNums.push(i);
+    } else {
+      pageNums.push(1);
+      if (cur > 3)       { const e = document.createElement('span'); e.className = 'pg-ellipsis'; e.textContent = '…'; bar.appendChild(e); }
+      for (let i = Math.max(2, cur - 1); i <= Math.min(pages - 1, cur + 1); i++) pageNums.push(i);
+      if (cur < pages - 2) { const e = document.createElement('span'); e.className = 'pg-ellipsis'; e.textContent = '…'; bar.appendChild(e); }
+      pageNums.push(pages);
+    }
+
+    // Rebuild properly with ellipsis in right spots
+    bar.innerHTML = '';
+    bar.appendChild(btn('‹', cur - 1, false, cur === 1));
+
+    if (pages <= 7) {
+      for (let i = 1; i <= pages; i++) bar.appendChild(btn(i, i, i === cur, false));
+    } else {
+      bar.appendChild(btn(1, 1, cur === 1, false));
+      if (cur > 3) { const e = document.createElement('span'); e.className = 'pg-ellipsis'; e.textContent = '…'; bar.appendChild(e); }
+      const lo = Math.max(2, cur - 1), hi = Math.min(pages - 1, cur + 1);
+      for (let i = lo; i <= hi; i++) bar.appendChild(btn(i, i, i === cur, false));
+      if (cur < pages - 2) { const e = document.createElement('span'); e.className = 'pg-ellipsis'; e.textContent = '…'; bar.appendChild(e); }
+      bar.appendChild(btn(pages, pages, cur === pages, false));
+    }
+
+    bar.appendChild(btn('›', cur + 1, false, cur === pages));
+  }
+
+  function initFilterPersistence() {
+    const params = new URLSearchParams(location.search);
+    const hasSentOn = params.has('sent_on') && params.get('sent_on');
+    const hasDueOn  = params.has('due_on')  && params.get('due_on');
+
+    // Persist the active view tab so refreshing keeps the same tab
+    if (params.has('view')) {
+      localStorage.setItem(STORAGE_MY, params.get('view'));
+    } else if (!hasSentOn && !hasDueOn) {
+      const saved = localStorage.getItem(STORAGE_MY);
+      if (saved && saved !== 'active') {
+        params.set('view', saved);
+        location.replace(window.location.pathname + '?' + params.toString());
+        return;
+      }
+    }
+
+    // ── Rows per page ──
+    const savedRows = localStorage.getItem(STORAGE_ROWS);
+    if (savedRows) {
+      const sel = document.getElementById('rowsPerPage');
+      // Set matching option; fall back to first if value not in list
+      const opt = [...sel.options].find(o => o.value === savedRows);
+      if (opt) sel.value = savedRows;
+    }
+
+    // ── Search text ──
+    const savedQ = localStorage.getItem(STORAGE_SEARCH);
+    if (savedQ) {
+      const inp = document.getElementById('leadsSearch');
+      inp.value = savedQ;
+      document.getElementById('searchClear').style.display = 'block';
+    }
+
+    // ── Sort ──
+    const savedSort = localStorage.getItem(STORAGE_SORT);
+    if (savedSort) {
+      try {
+        const { col, dir } = JSON.parse(savedSort);
+        if (col && dir) {
+          _sortCol = col; _sortDir = dir;
+          const attr  = col === 'received' ? 'data-received' : col === 'last_sent' ? 'data-last-sent' : 'data-next-due';
+          const tbody = document.querySelector('tbody');
+          const rows  = Array.from(tbody.querySelectorAll('tr[data-search]'));
+          rows.sort((a, b) => {
+            const av = a.getAttribute(attr) || '';
+            const bv = b.getAttribute(attr) || '';
+            if (!av && !bv) return 0;
+            if (!av) return 1;
+            if (!bv) return -1;
+            return dir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+          });
+          rows.forEach(r => tbody.appendChild(r));
+          document.querySelectorAll('thead th.sortable').forEach(th => {
+            th.classList.remove('sort-asc', 'sort-desc');
+            if (th.getAttribute('onclick') === `sortByCol('${col}')`) {
+              th.classList.add(dir === 'asc' ? 'sort-asc' : 'sort-desc');
+            }
+          });
+        }
+      } catch(_) {}
+    }
+
+    // Apply filters + pagination together once
+    renderPage();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('f_lead_comments').addEventListener('input', updateDerived);
+    document.getElementById('f_lead_form_request').addEventListener('input', updateDerived);
+    document.getElementById('f_country').addEventListener('change', updateDerived);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeModal();
+        document.getElementById('colPanel').classList.remove('open');
+      }
+      if ((e.key === '/' || (e.ctrlKey && e.key === 'f')) &&
+          !document.getElementById('leadModal').style.display.includes('flex') &&
+          document.activeElement.tagName !== 'INPUT' &&
+          document.activeElement.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        document.getElementById('leadsSearch').focus();
+      }
+    });
+    document.addEventListener('click', e => {
+      const panel = document.getElementById('colPanel');
+      const btn   = document.getElementById('btnCols');
+      if (!panel.contains(e.target) && !btn.contains(e.target)) {
+        panel.classList.remove('open');
+      }
+    });
+    initColVisibility();
+    initFilterPersistence();
+  });
+
+  // ── Comments modal ─────────────────────────────────────────────────────
+  let _commentsLeadId = null;
+
+  function openComments(leadId, leadName) {
+    _commentsLeadId = leadId;
+    document.getElementById('commentsTitle').textContent = 'Comments — ' + leadName;
+    document.getElementById('commentsModal').style.display = 'flex';
+    document.getElementById('newCommentText').value = '';
+    loadComments(leadId);
+  }
+
+  function closeComments() {
+    document.getElementById('commentsModal').style.display = 'none';
+    _commentsLeadId = null;
+  }
+
+  async function loadComments(leadId) {
+    const list = document.getElementById('commentsList');
+    list.innerHTML = '<div class="comments-empty">Loading…</div>';
+    const res  = await fetch(`/leads/${leadId}/comments`);
+    const data = await res.json();
+    renderComments(data);
+  }
+
+  function _fmtCommentDate(ts) {
+    if (!ts) return '';
+    const d = new Date(ts.replace(' ', 'T'));
+    return isNaN(d) ? ts : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function renderComments(comments) {
+    const list = document.getElementById('commentsList');
+    if (!comments.length) {
+      list.innerHTML = '<div class="comments-empty">No comments yet. Be the first to add one.</div>';
+      return;
+    }
+    list.innerHTML = '';
+    comments.forEach(c => {
+      const div = document.createElement('div');
+      div.className = 'comment-item';
+      div.innerHTML = `
+        <div class="comment-meta">
+          <strong>${_esc(c.user_name || 'Unknown')}</strong>
+          <span>${_fmtCommentDate(c.created_at)}</span>
+        </div>
+        <div class="comment-body">${_esc(c.comment)}</div>`;
+      list.appendChild(div);
+    });
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function _esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  async function submitComment() {
+    const ta  = document.getElementById('newCommentText');
+    const btn = document.getElementById('submitCommentBtn');
+    const txt = ta.value.trim();
+    if (!txt || !_commentsLeadId) return;
+    btn.disabled = true;
+    const res  = await fetch(`/leads/${_commentsLeadId}/comments`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ comment: txt })
+    });
+    const data = await res.json();
+    btn.disabled = false;
+    ta.value = '';
+    if (data.id) {
+      // Refresh the list and update the cell in the table
+      loadComments(_commentsLeadId);
+      updateCommentCell(_commentsLeadId, data);
+    }
+  }
+
+  function updateCommentCell(leadId, comment) {
+    // Find the comments td for this lead and update preview text
+    document.querySelectorAll('tbody tr[data-search]').forEach(row => {
+      const btn = row.querySelector('[onclick^="openComments(' + leadId + ',"]');
+      if (!btn) return;
+      const td = btn.closest('td');
+      let meta = td.querySelector('.comment-meta-preview');
+      let body = td.querySelector('.comment-body-preview');
+      if (!meta) {
+        meta = document.createElement('div');
+        meta.className = 'comment-meta-preview';
+        meta.style.cssText = 'font-size:.72rem;color:var(--muted);margin-bottom:3px';
+        td.insertBefore(meta, btn);
+        body = document.createElement('div');
+        body.className = 'comment-body-preview';
+        body.style.cssText = 'font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px';
+        td.insertBefore(body, btn);
+      }
+      meta.textContent = (comment.user_name || '') + ' · ' + (comment.created_at || '').slice(0,10);
+      body.textContent = comment.comment;
+      body.title = comment.comment;
+      btn.textContent = '💬 View';
+    });
+  }
+</script>
+
+<!-- ── Comments Modal ── -->
+<div id="commentsModal" class="modal-overlay" style="display:none"
+     onclick="if(event.target===this)closeComments()">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2 id="commentsTitle">Comments</h2>
+      <button class="modal-close" onclick="closeComments()">&#x2715;</button>
+    </div>
+    <div class="comments-list" id="commentsList"></div>
+    <div class="comment-form">
+      <textarea id="newCommentText" placeholder="Add a comment…"
+                onkeydown="if(event.ctrlKey&&event.key==='Enter')submitComment()"></textarea>
+      <div class="comment-form-actions">
+        <span style="font-size:.72rem;color:var(--muted);align-self:center">Ctrl+Enter to submit</span>
+        <button class="btn-submit-comment" id="submitCommentBtn" onclick="submitComment()">Add Comment</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -663,6 +663,12 @@
         <input type="text" id="leadsSearch" placeholder="Search leads…" oninput="filterLeads(); document.getElementById('searchClear').style.display = this.value ? 'block' : 'none';" />
         <button id="searchClear" onclick="clearSearch()" title="Clear search">&#x2715;</button>
       </div>
+      <button id="hotFilterBtn" onclick="toggleHotFilter()" title="Show hot leads only"
+              style="display:flex;align-items:center;gap:5px;padding:7px 12px;border-radius:8px;
+                     border:1.5px solid var(--border);background:#fff;cursor:pointer;
+                     font-size:.82rem;font-weight:600;color:var(--muted);transition:all .15s;white-space:nowrap">
+        &#128293; Hot
+      </button>
       <div class="col-toggle-wrap">
         <button class="btn-cols" onclick="toggleColPanel(event)" id="btnCols">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -748,7 +754,7 @@
             data-received="{{ lead.received_date or '' }}"
             data-next-due="{{ next_due_map.get(lead.id) or ('9999-12-31' if (not next_due_map.get(lead.id)) and last_sent_map.get(lead.id, {}).get('email_number', 0) >= 6 else '') }}"
             data-last-sent="{{ last_sent_map.get(lead.id, {}).get('sent_on', '') }}"
-            {% if lead.is_hot %}class="lead-hot"{% endif %}>
+            {% if lead.is_hot %}class="lead-hot"{% endif %} data-hot="{{ '1' if lead.is_hot else '0' }}">
           <td data-col="index" class="td-muted">{{ loop.index }}</td>
           <td data-col="name" class="td-name">{{ lead.first_name }} {{ lead.last_name }}</td>
           <td data-col="company">{{ lead.company_name or '—' }}</td>
@@ -842,6 +848,10 @@
                class="act-btn emails" title="Open emails">&#9993;</a>
             <button class="act-btn" onclick="openEdit({{ lead.id }})" title="Edit lead">&#9998;</button>
             {% endif %}
+            {% if lead.proposal_filename %}
+            <button class="act-btn" onclick="downloadProposal({{ lead.id }}, this)"
+                    title="Download proposal to folder">&#128229;</button>
+            {% endif %}
             <button class="act-btn {{ 'hot' if lead.is_hot else 'not-hot' }}"
                     onclick="toggleHot({{ lead.id }}, this)"
                     title="{{ 'Unmark hot' if lead.is_hot else 'Mark as hot' }}">&#128293;</button>
@@ -918,9 +928,9 @@
         </div>
 
         <div class="fg">
-          <label>CC Emails <span style="color:#888;font-weight:400;font-size:.8rem">(comma-separated, added to every email)</span></label>
+          <label>CC Emails <span style="color:#888;font-weight:400;font-size:.8rem">(semicolon-separated, added to every email)</span></label>
           <input type="text" name="cc_emails" id="f_cc_emails"
-                 placeholder="alice@example.com, bob@example.com" />
+                 placeholder="alice@example.com; bob@example.com" />
         </div>
 
         <div class="form-row">
@@ -1231,8 +1241,10 @@
       const hot = !!data.is_hot;
       const tr  = btn.closest('tr');
       tr.classList.toggle('lead-hot', hot);
+      tr.dataset.hot    = hot ? '1' : '0';
       btn.className = 'act-btn ' + (hot ? 'hot' : 'not-hot');
       btn.title = hot ? 'Unmark hot' : 'Mark as hot';
+      if (_hotFilterOn) renderPage();
     }
   }
 
@@ -1468,13 +1480,34 @@
     renderPage();
   }
 
+  let _hotFilterOn = false;
+
+  function toggleHotFilter() {
+    _hotFilterOn = !_hotFilterOn;
+    const btn = document.getElementById('hotFilterBtn');
+    if (_hotFilterOn) {
+      btn.style.background    = '#fdecea';
+      btn.style.borderColor   = '#f5c6cb';
+      btn.style.color         = '#c0392b';
+    } else {
+      btn.style.background    = '#fff';
+      btn.style.borderColor   = 'var(--border)';
+      btn.style.color         = 'var(--muted)';
+    }
+    _currentPage = 1;
+    renderPage();
+  }
+
   function renderPage() {
     const q       = document.getElementById('leadsSearch').value.toLowerCase().trim();
     const perPage = getRowLimit();
     const allRows = Array.from(document.querySelectorAll('tbody tr[data-search]'));
 
     // Filter
-    const matched = allRows.filter(r => !q || r.dataset.search.includes(q));
+    const matched = allRows.filter(r =>
+      (!q || r.dataset.search.includes(q)) &&
+      (!_hotFilterOn || r.dataset.hot === '1')
+    );
     const total   = matched.length;
     const pages   = Math.max(1, Math.ceil(total / perPage));
     if (_currentPage > pages) _currentPage = pages;
@@ -1750,6 +1783,33 @@
       body.title = comment.comment;
       btn.textContent = '💬 View';
     });
+  }
+
+  function downloadProposal(leadId, btn) {
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = '…';
+    fetch('/leads/' + leadId + '/download-proposal', { method: 'POST' })
+      .then(r => r.json())
+      .then(d => {
+        if (d.ok) {
+          btn.textContent = '✓';
+          btn.disabled = true;
+          btn.title = 'Downloaded: ' + d.file;
+          btn.style.opacity = '0.45';
+          btn.onclick = null;
+          alert('✓ Downloaded: ' + d.file + '\nFolder: ' + d.folder);
+        } else {
+          alert('Error: ' + (d.error || 'Download failed'));
+          btn.innerHTML = orig;
+          btn.disabled = false;
+        }
+      })
+      .catch(() => {
+        alert('Network error — could not download proposal.');
+        btn.innerHTML = orig;
+        btn.disabled = false;
+      });
   }
 </script>
 

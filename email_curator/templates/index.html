@@ -469,8 +469,14 @@
     }
     .btn-compose-send:hover    { background: #1a6bbf; }
     .btn-compose-send:disabled { opacity: .55; cursor: not-allowed; }
+    .btn-outlook-classic {
+      padding: 8px 18px; border: 1px solid #a8bfdb; border-radius: 7px;
+      background: #e8f0fb; color: #1a4a8a; font-size: .85rem; font-weight: 700; cursor: pointer;
+      transition: background .12s;
+    }
+    .btn-outlook-classic:hover { background: #ccdaf5; }
 
-    .email-body-preview {
+.email-body-preview {
       font-size: .84rem;
       color: var(--muted);
       line-height: 1.55;
@@ -546,6 +552,20 @@
     }
 
     .li-group input:focus { border-color: var(--accent); }
+
+    .proposal-url-row { display: flex; gap: 8px; align-items: center; }
+    .proposal-url-row input { flex: 1; min-width: 0; }
+    .proposal-dl-btn {
+      white-space: nowrap; flex-shrink: 0;
+      padding: 6px 12px; border-radius: 6px; font-size: .75rem; font-weight: 600;
+      cursor: pointer; border: 1px solid #2563eb; background: #2563eb; color: #fff;
+      transition: background .15s;
+    }
+    .proposal-dl-btn:hover { background: #1d4ed8; }
+    .proposal-dl-btn:disabled { cursor: default; background: #93c5fd;
+      border-color: #93c5fd; opacity: .8; }
+    .proposal-available { font-size: .75rem; font-weight: 600; color: #16a34a;
+      white-space: nowrap; flex-shrink: 0; }
 
     /* ── User bar ── */
     .user-bar {
@@ -762,8 +782,31 @@
       </div>
       <div class="li-group">
         <label for="li_url">Proposal URL</label>
-        <input id="li_url" type="text" name="proposal_url" form="filterForm"
-               placeholder="https://…" value="{{ selected.proposal_url }}" />
+        <div class="proposal-url-row">
+          <input id="li_url" type="text" name="proposal_url" form="filterForm"
+                 placeholder="https://…" value="{{ selected.proposal_url }}" />
+          {% if selected.proposal_url and selected.lead_id %}
+            {% if proposal_local %}
+              <span class="proposal-available" id="proposalDlBtn">&#10003; Proposal Available</span>
+            {% else %}
+              <button type="button" class="proposal-dl-btn" id="proposalDlBtn"
+                      onclick="downloadProposalFromInfo(this)">Download Proposal</button>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+      <div class="li-group">
+        <label for="li_sf_url">Salesforce URL</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="li_sf_url" type="text" name="salesforce_url" form="filterForm"
+                 placeholder="https://…" value="{{ selected.salesforce_url or '' }}" style="flex:1;min-width:0;" />
+          {% if selected.salesforce_url %}
+            <a href="{{ selected.salesforce_url }}" target="_blank" rel="noopener"
+               style="white-space:nowrap;flex-shrink:0;padding:6px 12px;border-radius:6px;
+                      font-size:.75rem;font-weight:600;background:#e8f0fb;color:#1a4a8a;
+                      border:1px solid #b8d0f5;text-decoration:none;">Open ↗</a>
+          {% endif %}
+        </div>
       </div>
     </div>
   </div>
@@ -1006,6 +1049,82 @@
     }
   }
 
+  /* ── Download Proposal from Lead Info box ── */
+  function downloadProposalFromInfo(btn) {
+    const leadId = document.querySelector('input[name="lead_id"]').value;
+    if (!leadId) return;
+    btn.disabled = true;
+    btn.textContent = 'Downloading…';
+    fetch(`/leads/${leadId}/download-proposal`, { method: 'POST' })
+      .then(r => r.json())
+      .then(data => {
+        if (data.ok) {
+          const label = document.createElement('span');
+          label.className = 'proposal-available';
+          label.id = 'proposalDlBtn';
+          label.textContent = '✓ Proposal Available';
+          btn.replaceWith(label);
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Download Proposal';
+          showToast('Download failed: ' + (data.error || 'unknown error'), true);
+        }
+      })
+      .catch(() => {
+        btn.disabled = false;
+        btn.textContent = 'Download Proposal';
+        showToast('Download failed — check connection', true);
+      });
+  }
+
+  function openOutlookClassic() {
+    const to      = document.getElementById('cmTo').value.trim();
+    const cc      = document.getElementById('cmCc').value.trim();
+    const bcc     = document.getElementById('cmBcc').value.trim();
+    const subject = document.getElementById('cmSubject').value.trim();
+    const bodyHtml = composeQuill.root.innerHTML;
+    const rawPropUrl = (document.getElementById('li_url').value || '').trim();
+    const propUrl    = (rawPropUrl && _composeCard && _composeCard.dataset.attachProposal !== '0')
+                       ? rawPropUrl : '';
+
+    if (!to) {
+      showToast('Please enter a recipient in the To field.', 4000);
+      document.getElementById('cmTo').focus();
+      return;
+    }
+
+    const classicBtn = document.getElementById('cmClassicBtn');
+    classicBtn.disabled  = true;
+    classicBtn.textContent = 'Opening…';
+
+    fetch('/open-outlook-classic', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to, cc, bcc, subject, body_html: bodyHtml, proposal_url: propUrl })
+    })
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) {
+        showToast('Error: ' + (d.error || 'Could not open Outlook'), 6000);
+        return;
+      }
+      showToast('✓ Outlook Classic compose window is opening…', 4000);
+      if (_composeCard) {
+        const cb = _composeCard.querySelector('.sent-cb');
+        if (cb && !cb.checked) {
+          cb.checked = true;
+          cb.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      closeComposeModal();
+    })
+    .catch(() => showToast('Network error — could not open Outlook.', 5000))
+    .finally(() => {
+      classicBtn.disabled  = false;
+      classicBtn.innerHTML = '&#128231;&nbsp; Outlook Classic';
+    });
+  }
+
   function openComposeModal(card) {
     _composeCard = card;
     const to      = (document.getElementById('li_email').value || '').trim();
@@ -1015,10 +1134,6 @@
     const propUrl = (document.getElementById('li_url').value || '').trim();
     const subject = card.querySelector('.email-subject').textContent.trim();
     let body = (card.dataset.renderedBody || card.querySelector('.email-body-full').innerHTML).trim();
-    if (currentSignature) {
-      body += '<br><br><hr style="border:none;border-top:1px solid #dce3ec;margin:12px 0;">'
-            + currentSignature;
-    }
 
     document.getElementById('cmFrom').value    = currentWorkEmail || '';
     document.getElementById('cmTo').value      = to;
@@ -1049,54 +1164,6 @@
     document.getElementById('cmAttachNote').textContent = '';
   }
 
-  function sendEmail() {
-    const from     = document.getElementById('cmFrom').value.trim();
-    const to       = document.getElementById('cmTo').value.trim();
-    const cc       = document.getElementById('cmCc').value.trim();
-    const bcc      = document.getElementById('cmBcc').value.trim();
-    const subject  = document.getElementById('cmSubject').value.trim();
-    const bodyHtml = composeQuill.root.innerHTML;
-    const rawPropUrl = (document.getElementById('li_url').value || '').trim();
-    const propUrl    = (rawPropUrl && _composeCard && _composeCard.dataset.attachProposal !== '0') ? rawPropUrl : '';
-
-    if (!to) {
-      showToast('Please enter a recipient in the To field.', 4000);
-      document.getElementById('cmTo').focus();
-      return;
-    }
-
-    const sendBtn = document.getElementById('cmSendBtn');
-    sendBtn.disabled    = true;
-    sendBtn.textContent = 'Opening…';
-
-    fetch('/save-draft', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to, cc, bcc, subject, body_html: bodyHtml, proposal_url: propUrl })
-    })
-    .then(r => r.json())
-    .then(d => {
-      if (!d.ok) {
-        showToast('Error: ' + (d.error || 'Unknown error'), 7000);
-        return;
-      }
-      showToast('✓ Opened in Outlook — review and send.', 5000);
-      // Mark the email card as sent
-      if (_composeCard) {
-        const cb = _composeCard.querySelector('.sent-cb');
-        if (cb && !cb.checked) {
-          cb.checked = true;
-          cb.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-      }
-      closeComposeModal();
-    })
-    .catch(() => showToast('Network error — could not save draft.', 5000))
-    .finally(() => {
-      sendBtn.disabled  = false;
-      sendBtn.innerHTML = '&#9993;&nbsp; Open in Outlook';
-    });
-  }
 
   /* ── Suggest Times button ── */
   function suggestTimes(btn, e) {
@@ -1367,7 +1434,6 @@
   const currentWorkEmail    = {{ current_work_email     | tojson }};
   const bdrEmail            = {{ bdr_email | tojson }};
   const leadCcEmails        = {{ lead_cc_emails | tojson }};
-  const currentSignature    = {{ current_signature      | tojson }};
   const proposalUrl         = {{ selected.proposal_url | tojson }};
   const variableDefs        = {{ variables | tojson }};
   const sentFrozenVars      = {{ sent_frozen_vars | tojson }};
@@ -1733,7 +1799,7 @@
       <div class="cm-foot-left" id="cmAttachNote" style="font-size:.75rem;color:#718096;"></div>
       <div class="cm-foot-right">
         <button class="btn-cancel" onclick="closeComposeModal()">Cancel</button>
-        <button class="btn-compose-send" id="cmSendBtn" onclick="sendEmail()">&#9993;&nbsp; Open in Outlook</button>
+        <button class="btn-outlook-classic" id="cmClassicBtn" onclick="openOutlookClassic()">&#128231;&nbsp; Outlook Classic</button>
       </div>
     </div>
   </div>

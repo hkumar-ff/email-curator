@@ -145,24 +145,6 @@
     }
     .btn-save:hover { background: var(--accent-h); }
 
-    /* ── Signature builder ── */
-    .sig-tpl-btn {
-      padding: 5px 14px; font-size: .78rem; font-weight: 600;
-      border: 1px solid var(--border); border-radius: 6px;
-      background: #fff; color: var(--text); cursor: pointer; transition: all .12s;
-    }
-    .sig-tpl-btn:hover  { background: #f0f4f8; }
-    .sig-tpl-btn.active { background: #2e86de; color: #fff; border-color: #2e86de; }
-    .sig-fg { display: flex; flex-direction: column; gap: 4px; }
-    .sig-fg label { font-size: .72rem; font-weight: 700; text-transform: uppercase;
-                    letter-spacing: .04em; color: var(--muted); }
-    .sig-fg input {
-      padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px;
-      font-size: .82rem; color: var(--text); background: #fff; outline: none;
-      transition: border-color .15s;
-    }
-    .sig-fg input:focus { border-color: #2e86de; }
-
     .how-to {
       background: #f0f6ff; border: 1px solid #c3daff; border-radius: 8px;
       padding: 12px 16px; font-size: .78rem; color: #2e5fa3; line-height: 1.7;
@@ -414,17 +396,6 @@
       </div>
     </div>
 
-    <!-- Email Signature Builder -->
-    <div class="card">
-      <div class="card-head" style="border-radius:12px 12px 0 0;">
-        <h2>Email Signature</h2>
-      </div>
-      <div class="card-body">
-        <textarea name="email_signature" id="sigEditor"
-                  form="profileForm">{{ user_data.email_signature or '' }}</textarea>
-      </div>
-    </div>
-
     <!-- Microsoft 365 OAuth connection card -->
     <div class="card">
       <div class="card-head"><h2>Microsoft 365 Connection</h2></div>
@@ -521,6 +492,28 @@
       </div>
     </div>
 
+    <!-- Proposals card -->
+    <div class="card">
+      <div class="card-head"><h2>Proposals</h2></div>
+      <div class="card-body">
+        <div class="fg">
+          <label>Proposal Download Folder</label>
+          <input type="text" name="download_folder" form="profileForm"
+                 value="{{ user_data.download_folder or '' }}"
+                 placeholder="C:\Users\You\Downloads"
+                 style="width:100%;padding:9px 12px;border:1px solid var(--border);
+                        border-radius:7px;font-size:.82rem;color:var(--text);
+                        background:#fff;outline:none;transition:border-color .15s;"
+                 onfocus="this.style.borderColor='#2e86de'"
+                 onblur="this.style.borderColor='var(--border)'" />
+          <div style="font-size:.75rem;color:var(--muted);margin-top:5px;">
+            Proposals are downloaded here before being attached to emails.
+            Defaults to your system Downloads folder if left blank.
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div style="display:flex;justify-content:flex-end;margin-top:4px;">
       <button type="submit" class="btn-save">Save Changes</button>
     </div>
@@ -582,38 +575,6 @@
   }
 </script>
 
-<script src="https://cdn.ckeditor.com/4.22.1/full/ckeditor.js"></script>
-<script>
-  // ── Signature WYSIWYG (CKEditor 4) ───────────────────────────────────────────
-  CKEDITOR.replace('sigEditor', {
-    height: 300,
-    removePlugins: 'elementspath',
-    resize_enabled: true,
-    toolbar: [
-      { name: 'styles',      items: ['Font', 'FontSize'] },
-      { name: 'basicstyles', items: ['Bold', 'Italic', 'Underline', 'Strike', 'RemoveFormat'] },
-      { name: 'colors',      items: ['TextColor', 'BGColor'] },
-      { name: 'paragraph',   items: ['JustifyLeft', 'JustifyCenter', 'JustifyRight'] },
-      { name: 'links',       items: ['Link', 'Unlink'] },
-      { name: 'insert',      items: ['Table', 'Image', 'HorizontalRule'] },
-      '/',
-      { name: 'tools',       items: ['Source'] },
-    ],
-    contentsCss: [
-      'body { font-family: Aptos, Calibri, sans-serif; font-size: 10pt; margin: 8px; }'
-    ],
-    font_names: 'Aptos;Calibri;Arial;Georgia;Tahoma;Times New Roman;Verdana',
-    fontSize_sizes: '8/8pt;9/9pt;10/10pt;11/11pt;12/12pt;14/14pt;16/16pt;18/18pt;24/24pt',
-  });
-
-  // CKEditor updates the textarea automatically on form submit,
-  // but add an explicit sync for the profileForm (which uses form= attribute wiring)
-  document.getElementById('profileForm').addEventListener('submit', function () {
-    if (CKEDITOR.instances.sigEditor) {
-      CKEDITOR.instances.sigEditor.updateElement();
-    }
-  });
-</script>
 
 </body>
 </html>

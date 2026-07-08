@@ -3,16 +3,20 @@ import io
 import json
 import os
 import re
+import subprocess
 import secrets as _secrets
+import threading
 import shutil
 import sqlite3
 import smtplib
 import ssl
 import tempfile
 import time
+import http.client
 import urllib.error
 import urllib.parse
 import urllib.request
+import requests as _requests
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -144,11 +148,11 @@ def ensure_user_work_hours():
         ("smtp_host",         "TEXT DEFAULT 'smtp.office365.com'"),
         ("smtp_port",         "TEXT DEFAULT '587'"),
         ("smtp_password",     "TEXT"),
-        ("email_signature",   "TEXT"),
         ("ms_client_id",      "TEXT"),
         ("ms_tenant_id",      "TEXT"),
         ("ms_client_secret",  "TEXT"),
         ("ms_refresh_token",  "TEXT"),
+        ("download_folder",   "TEXT"),
     ]
     for col, definition in migrations:
         if col not in existing:
@@ -253,7 +257,7 @@ _BDR_SEEDS = [
     {"name": "Pedro Bedoy",    "email": "pbedoy@controlcase.com"},
     {"name": "Jaya Padwal",    "email": "jpadwal@controlcase.com"},
     {"name": "Urvashi Sharma", "email": "usharma@controlcase.com"},
-    {"name": "Harish Kumar",   "email": "hkumar@farmfetch.com"},
+    {"name": "Harish Kumar",   "email": "hakumar@controlcase.com"},
     {"name": "Brian McArdle",  "email": "bmcardle@controlcase.com"},
     {"name": "Austin Edwards", "email": "asedwards@controlcase.com"},
 ]
@@ -501,8 +505,52 @@ def derive_region(country):
 
 # ── Calendar / ICS helpers ────────────────────────────────────────────────────
 
-def _parse_ics_dt(raw):
-    """Parse an ICS DTSTART/DTEND value into a timezone-aware datetime."""
+# Windows timezone name → IANA name (Outlook/Exchange ICS exports use Windows names)
+_WIN_TZ_MAP = {
+    "Eastern Standard Time":          "America/New_York",
+    "Central Standard Time":          "America/Chicago",
+    "Mountain Standard Time":         "America/Denver",
+    "US Mountain Standard Time":      "America/Phoenix",
+    "Pacific Standard Time":          "America/Los_Angeles",
+    "Alaskan Standard Time":          "America/Anchorage",
+    "Hawaiian Standard Time":         "Pacific/Honolulu",
+    "Atlantic Standard Time":         "America/Halifax",
+    "Canada Central Standard Time":   "America/Regina",
+    "SA Pacific Standard Time":       "America/Bogota",
+    "GMT Standard Time":              "Europe/London",
+    "Romance Standard Time":          "Europe/Paris",
+    "W. Europe Standard Time":        "Europe/Berlin",
+    "Central European Standard Time": "Europe/Warsaw",
+    "FLE Standard Time":              "Europe/Helsinki",
+    "GTB Standard Time":              "Europe/Athens",
+    "Russian Standard Time":          "Europe/Moscow",
+    "India Standard Time":            "Asia/Kolkata",
+    "China Standard Time":            "Asia/Shanghai",
+    "Tokyo Standard Time":            "Asia/Tokyo",
+    "Korea Standard Time":            "Asia/Seoul",
+    "AUS Eastern Standard Time":      "Australia/Sydney",
+    "E. Australia Standard Time":     "Australia/Brisbane",
+    "New Zealand Standard Time":      "Pacific/Auckland",
+    "Arab Standard Time":             "Asia/Riyadh",
+    "Arabian Standard Time":          "Asia/Dubai",
+    "Israel Standard Time":           "Asia/Jerusalem",
+    "South Africa Standard Time":     "Africa/Johannesburg",
+    "Singapore Standard Time":        "Asia/Singapore",
+    "SE Asia Standard Time":          "Asia/Bangkok",
+}
+
+
+def _ics_tzid_to_iana(tzid):
+    return _WIN_TZ_MAP.get(tzid, tzid)
+
+
+def _parse_ics_dt(raw, tzid=None):
+    """Parse an ICS DTSTART/DTEND value into a timezone-aware UTC datetime.
+
+    tzid: optional TZID parameter value from the property line.
+    Non-UTC local times with a TZID are converted to UTC; without TZID they
+    are assumed UTC (ICS spec ambiguity, but safest default).
+    """
     raw = raw.strip()
     try:
         if len(raw) == 8:                       # DATE only: YYYYMMDD
@@ -510,7 +558,11 @@ def _parse_ics_dt(raw):
             return d.replace(tzinfo=_tz.utc)
         if raw.endswith("Z"):
             return datetime.strptime(raw, "%Y%m%dT%H%M%SZ").replace(tzinfo=_tz.utc)
-        return datetime.strptime(raw[:15], "%Y%m%dT%H%M%S").replace(tzinfo=_tz.utc)
+        dt = datetime.strptime(raw[:15], "%Y%m%dT%H%M%S")
+        if tzid:
+            tz = _make_tz(_ics_tzid_to_iana(tzid))
+            return dt.replace(tzinfo=tz).astimezone(_tz.utc)
+        return dt.replace(tzinfo=_tz.utc)
     except Exception:
         return None
 
@@ -521,13 +573,26 @@ def fetch_calendar_events(ics_url):
       {summary, start (datetime UTC), end (datetime UTC)}
     Raises ValueError on network / parse errors.
     """
-    ctx = ssl.create_default_context()
+    raw = None
+
+    # ── Attempt 1: direct HTTP fetch ─────────────────────────────────────────
     try:
-        req = urllib.request.Request(ics_url, headers={"User-Agent": "EmailCurator/1.0"})
-        with urllib.request.urlopen(req, timeout=10, context=ctx) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except Exception as exc:
-        raise ValueError(f"Could not fetch calendar: {exc}")
+        resp = _requests.get(
+            ics_url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Accept": "text/calendar, text/plain, */*",
+            },
+            timeout=15,
+            allow_redirects=True,
+        )
+        if resp.ok and "BEGIN:VCALENDAR" in resp.text:
+            raw = resp.text
+    except Exception:
+        pass
+
+    if not raw:
+        raise ValueError(f"Could not fetch calendar: URL returned no ICS data")
 
     # Unfold continuation lines (ICS spec: CRLF + SPACE/TAB = continuation)
     raw = re.sub(r"\r?\n[ \t]", "", raw)
@@ -540,8 +605,21 @@ def fetch_calendar_events(ics_url):
             hit = re.search(rf"^{name}[^:\n]*:(.+)$", blk, re.MULTILINE)
             return hit.group(1).strip() if hit else ""
 
-        dtstart = _parse_ics_dt(prop("DTSTART"))
-        dtend   = _parse_ics_dt(prop("DTEND"))
+        def prop_with_tzid(name, blk=block):
+            """Return (value, tzid_or_None) for DTSTART/DTEND lines."""
+            hit = re.search(rf"^{name}((?:;[^:\n]*)?):(.+)$", blk, re.MULTILINE)
+            if not hit:
+                return "", None
+            params_str = hit.group(1) or ""
+            value      = hit.group(2).strip()
+            tzid_match = re.search(r"TZID=([^;:]+)", params_str)
+            tzid       = tzid_match.group(1).strip() if tzid_match else None
+            return value, tzid
+
+        dtstart_val, dtstart_tzid = prop_with_tzid("DTSTART")
+        dtend_val,   dtend_tzid   = prop_with_tzid("DTEND")
+        dtstart = _parse_ics_dt(dtstart_val, tzid=dtstart_tzid)
+        dtend   = _parse_ics_dt(dtend_val,   tzid=dtend_tzid)
         if dtstart is None:
             continue
         events.append({
@@ -950,10 +1028,10 @@ def profile():
         smtp_host          = request.form.get("smtp_host",     "").strip() or "smtp.office365.com"
         smtp_port          = request.form.get("smtp_port",     "").strip() or "587"
         smtp_password_new  = request.form.get("smtp_password", "").strip()
-        email_signature    = request.form.get("email_signature", "").strip()
         ms_client_id       = request.form.get("ms_client_id",     "").strip()
         ms_tenant_id       = request.form.get("ms_tenant_id",     "").strip()
         ms_client_secret_new = request.form.get("ms_client_secret", "").strip()
+        download_folder    = request.form.get("download_folder",  "").strip()
         conn = get_db()
         existing = conn.execute(
             "SELECT smtp_password, ms_client_secret FROM users WHERE id=?", (current_user.id,)
@@ -969,15 +1047,15 @@ def profile():
             " calendar_ics_url=?, calendar_link_text=?, calendar_link_url=?,"
             " salesforce_id=?, work_email=?,"
             " smtp_host=?, smtp_port=?, smtp_password=?,"
-            " email_signature=?,"
-            " ms_client_id=?, ms_tenant_id=?, ms_client_secret=?"
+            " ms_client_id=?, ms_tenant_id=?, ms_client_secret=?,"
+            " download_folder=?"
             " WHERE id=?",
             (name, work_start, work_end, work_days, timezone, calendar_ics_url or None,
              calendar_link_text or None, calendar_link_url or None,
              salesforce_id or None, work_email or None,
              smtp_host, smtp_port, smtp_password,
-             email_signature or None,
              ms_client_id or None, ms_tenant_id or None, ms_client_secret or None,
+             download_folder or None,
              current_user.id),
         )
         conn.commit()
@@ -1135,6 +1213,312 @@ def test_smtp():
         return jsonify({"ok": False, "message": f"Auth failed ({code}): {detail}"})
     except Exception as exc:
         return jsonify({"ok": False, "message": f"Connection error: {exc}"})
+
+
+def _default_download_folder():
+    return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def _proposal_is_local(proposal_filename, download_folder):
+    """Return True if the proposal file already exists on disk."""
+    if not proposal_filename:
+        return False
+    dl_dir = (download_folder or _default_download_folder()).strip()
+    parsed_path = urllib.parse.urlparse(proposal_filename).path if "://" in proposal_filename else proposal_filename
+    raw_fname = os.path.basename(parsed_path.split("?")[0].rstrip("/"))
+    if not raw_fname:
+        return False
+    fname = re.sub(r'[<>:"/\\|?*]', '_', raw_fname)
+    dest  = os.path.join(dl_dir, fname)
+    return os.path.isfile(dest) and os.path.getsize(dest) > 0
+
+
+def _ensure_proposal_in_folder(proposal_filename, download_folder):
+    """Ensure proposal exists in download_folder via HTTP download."""
+    if not proposal_filename:
+        return None
+    dl_dir = (download_folder or _default_download_folder()).strip()
+    os.makedirs(dl_dir, exist_ok=True)
+
+    parsed_path = urllib.parse.urlparse(proposal_filename).path if "://" in proposal_filename else proposal_filename
+    raw_fname = os.path.basename(parsed_path.split("?")[0].rstrip("/"))
+    if not raw_fname:
+        return None
+    # Sanitize for Windows (colons and other forbidden chars → underscores)
+    fname = re.sub(r'[<>:"/\\|?*]', '_', raw_fname)
+    dest  = os.path.join(dl_dir, fname)
+
+    if os.path.isfile(dest):
+        return dest
+
+    max_attempts = 5
+    for attempt in range(1, max_attempts + 1):
+        req = urllib.request.Request(
+            proposal_filename,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+        )
+        resp = None
+        try:
+            resp = urllib.request.urlopen(req, timeout=30)
+            with open(dest, "wb") as fh:
+                fh.write(resp.read())
+            if os.path.getsize(dest) > 0:
+                return dest
+            os.remove(dest)
+        except Exception as e:
+            print(f"[proposal] HTTP download failed (attempt {attempt}/{max_attempts}): {e}", flush=True)
+            if os.path.exists(dest):
+                os.remove(dest)
+            if attempt < max_attempts:
+                time.sleep(1.5 * attempt)
+                continue
+        finally:
+            if resp is not None:
+                resp.close()
+
+    return None
+
+
+def _slide_full_text(slide):
+    """Flatten all text on a slide, recursing into groups and tables."""
+    def _walk(shapes):
+        parts = []
+        for shape in shapes:
+            if hasattr(shape, "shapes"):
+                parts.extend(_walk(shape.shapes))
+            elif hasattr(shape, "table"):
+                for row in shape.table.rows:
+                    for cell in row.cells:
+                        parts.append(cell.text_frame.text)
+            elif shape.has_text_frame:
+                parts.append(shape.text_frame.text)
+        return parts
+    return " ".join(_walk(slide.shapes)).lower()
+
+
+def _slide_title_text(slide):
+    """Return the slide's title text, falling back to any shape whose name
+    suggests it's a title (covers decks where the title isn't a real
+    placeholder, just a styled textbox)."""
+    title_shape = slide.shapes.title
+    if title_shape and title_shape.has_text_frame and title_shape.text_frame.text.strip():
+        return title_shape.text_frame.text
+    for shape in slide.shapes:
+        if (shape.has_text_frame and "title" in (shape.name or "").lower()
+                and shape.text_frame.text.strip()):
+            return shape.text_frame.text
+    return ""
+
+
+def _slide_any_shape_matches(slide, phrase, max_len=60):
+    """Return True if any shape on the slide has short heading-like text
+    containing phrase (avoids matching long body paragraphs)."""
+    for shape in slide.shapes:
+        if shape.has_text_frame:
+            t = re.sub(r"[\xa0\s]+", " ", shape.text_frame.text).strip().lower()
+            if phrase in t and len(t) <= max_len:
+                return True
+    return False
+
+
+def _strip_terms_and_conditions_slides(pptx_path):
+    """Remove the slides between the 'Acceptance' slide and whichever comes
+    first afterwards: a slide titled 'Appendix' or 'Thank You'.
+    No-op if the proposal doesn't match this shape."""
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    prs = Presentation(pptx_path)
+    slides = prs.slides
+
+    acceptance_idx = None
+    thankyou_idx   = None
+    appendix_idx   = None
+    for idx, slide in enumerate(slides):
+        # Use both title-placeholder and full shape scan for all markers
+        if acceptance_idx is None and _slide_any_shape_matches(slide, "acceptance"):
+            acceptance_idx = idx
+        if thankyou_idx is None and _slide_any_shape_matches(slide, "thank you"):
+            thankyou_idx = idx
+        if appendix_idx is None and _slide_any_shape_matches(slide, "appendix"):
+            appendix_idx = idx
+
+    print(f"[trim] total={len(slides)} acceptance={acceptance_idx} thankyou={thankyou_idx} appendix={appendix_idx}", flush=True)
+
+    if acceptance_idx is None:
+        print(f"[trim] no Acceptance slide found — skipping", flush=True)
+        return False
+
+    start_idx = acceptance_idx + 1
+    end_idx = min(i for i in (thankyou_idx, appendix_idx) if i is not None) \
+              if (thankyou_idx is not None or appendix_idx is not None) else None
+    if end_idx is None or end_idx <= start_idx:
+        print(f"[trim] no valid end boundary found (start={start_idx} end={end_idx}) — skipping", flush=True)
+        return False
+
+    print(f"[trim] deleting slides {start_idx}..{end_idx - 1} ({end_idx - start_idx} slides)", flush=True)
+    xml_slides   = slides._sldIdLst
+    sld_id_list  = list(xml_slides)
+    for idx in range(end_idx - 1, start_idx - 1, -1):
+        rId = sld_id_list[idx].get(qn("r:id"))
+        prs.part.drop_rel(rId)
+        xml_slides.remove(sld_id_list[idx])
+
+    prs.save(pptx_path)
+    print(f"[trim] saved -> {pptx_path}", flush=True)
+    return True
+
+
+@app.route("/leads/<int:lead_id>/download-proposal", methods=["POST"])
+@login_required
+def download_lead_proposal(lead_id):
+    conn = get_db()
+    lead = conn.execute("SELECT proposal_filename FROM leads WHERE id=?", (lead_id,)).fetchone()
+    user = conn.execute("SELECT download_folder FROM users WHERE id=?", (current_user.id,)).fetchone()
+    conn.close()
+    if not lead or not lead["proposal_filename"]:
+        return jsonify({"ok": False, "error": "No proposal attached to this lead."})
+    proposal_filename = lead["proposal_filename"]
+    dl_dir = (user["download_folder"] if user else None) or _default_download_folder()
+    print(f"[proposal] download request  proposal_filename={proposal_filename!r}  dl_dir={dl_dir!r}", flush=True)
+    path = _ensure_proposal_in_folder(proposal_filename, dl_dir)
+    if path and os.path.splitext(path)[1].lower() == ".pptx":
+        try:
+            _strip_terms_and_conditions_slides(path)
+        except Exception as e:
+            import traceback
+            print(f"[proposal] slide trim failed: {e}", flush=True)
+            traceback.print_exc()
+    if path:
+        return jsonify({"ok": True, "folder": dl_dir, "file": os.path.basename(path)})
+    return jsonify({"ok": False,
+                    "error": f"Could not download proposal from: {proposal_filename}"})
+
+
+@app.route("/open-outlook-classic", methods=["POST"])
+@login_required
+def open_outlook_classic():
+    """Use PowerShell + Outlook COM to open a compose window in Outlook Desktop
+    with HTML body and optional file attachment."""
+    data      = request.get_json(force=True, silent=True) or {}
+    to_addr   = (data.get("to")           or "").strip()
+    cc_addr   = (data.get("cc")           or "").strip()
+    bcc_addr  = (data.get("bcc")          or "").strip()
+    subject   = (data.get("subject")      or "").strip()
+    body_html = (data.get("body_html")    or "")
+    prop_url  = (data.get("proposal_url") or "").strip()
+
+    att_path = None
+    if prop_url:
+        conn = get_db()
+        row  = conn.execute("SELECT download_folder FROM users WHERE id=?",
+                            (current_user.id,)).fetchone()
+        conn.close()
+        dl_dir   = ((row["download_folder"] if row else None)
+                    or _default_download_folder()).strip()
+        att_path = _ensure_proposal_in_folder(prop_url, dl_dir)
+
+    full_html = f"""<html>
+<head>
+<style>
+body, p, div, span, li, td, th {{
+  font-family: Aptos, Calibri, sans-serif;
+  font-size: 11pt;
+}}
+p {{
+  margin-top: 0; margin-bottom: 0;
+  padding-top: 0; padding-bottom: 0;
+  mso-para-margin-top: 0; mso-para-margin-bottom: 0;
+}}
+</style>
+</head>
+<body>
+{body_html}
+</body>
+</html>"""
+
+    html_tmp = tempfile.NamedTemporaryFile(
+        mode="w", suffix=".html", delete=False, encoding="utf-8"
+    )
+    html_tmp.write(full_html)
+    html_tmp.close()
+
+    ps = [
+        "$ErrorActionPreference = 'Stop'",
+        "$ol   = New-Object -ComObject Outlook.Application",
+        "$mail = $ol.CreateItem(0)",
+        f"$mail.To      = {json.dumps(to_addr)}",
+        f"$mail.CC      = {json.dumps(cc_addr)}",
+        f"$mail.BCC     = {json.dumps(bcc_addr)}",
+        f"$mail.Subject = {json.dumps(subject)}",
+        f"$mail.HTMLBody = [System.IO.File]::ReadAllText("
+        f"  {json.dumps(html_tmp.name)},"
+        f"  [System.Text.Encoding]::UTF8"
+        f")",
+    ]
+    if att_path and os.path.isfile(att_path):
+        ps.append(
+            f"$null = $mail.Attachments.Add({json.dumps(os.path.abspath(att_path))})"
+        )
+    ps += [
+        "$mail.Display()",
+        f"Start-Sleep -Seconds 5",
+        f"Remove-Item -LiteralPath {json.dumps(html_tmp.name)} -ErrorAction SilentlyContinue",
+    ]
+
+    ps_tmp = tempfile.NamedTemporaryFile(
+        mode="w", suffix=".ps1", delete=False, encoding="utf-8"
+    )
+    ps_tmp.write("\n".join(ps))
+    ps_tmp.close()
+
+    def _cleanup_ps():
+        import time
+        time.sleep(20)
+        try:
+            os.remove(ps_tmp.name)
+        except Exception:
+            pass
+
+    try:
+        subprocess.Popen(
+            ["powershell", "-ExecutionPolicy", "Bypass",
+             "-NonInteractive", "-WindowStyle", "Hidden",
+             "-File", ps_tmp.name],
+        )
+        threading.Thread(target=_cleanup_ps, daemon=True).start()
+        return jsonify({"ok": True})
+    except Exception as exc:
+        for f in (html_tmp.name, ps_tmp.name):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+def _resolve_template_var(source, field, lead, user):
+    """Resolve a single template variable to its live string value."""
+    if source == "lead":
+        m = {
+            "company":              (lead.get("company_name")          or ""),
+            "lead_name":            f"{lead.get('first_name') or ''} {lead.get('last_name') or ''}".strip(),
+            "first_name":           (lead.get("first_name")            or ""),
+            "lead_email":           (lead.get("email")                 or ""),
+            "proposal_url":         (lead.get("proposal_filename")     or ""),
+            "target_date":          (lead.get("estimated_target_date") or ""),
+            "revised_target_date":  (lead.get("estimated_target_date") or ""),
+        }
+        return m.get(field, "")
+    if source == "user":
+        m = {
+            "name":                 (user.get("name")               or ""),
+            "email":                (user.get("work_email")          or ""),
+            "calendar_link_url":    (user.get("calendar_link_url")   or ""),
+            "calendar_link_text":   (user.get("calendar_link_text")  or "Schedule a Meeting"),
+        }
+        return m.get(field, "")
+    return ""
 
 
 @app.route("/save-draft", methods=["POST"])
@@ -1435,6 +1819,37 @@ def get_availability(user_id):
     })
 
 
+@app.route("/api/calendar-debug")
+@login_required
+def api_calendar_debug():
+    """Temporary debug: show all parsed events from the ICS for the next 14 days."""
+    conn = get_db()
+    row  = conn.execute("SELECT calendar_ics_url, timezone FROM users WHERE id=?",
+                        (current_user.id,)).fetchone()
+    conn.close()
+    if not row or not (row["calendar_ics_url"] or "").strip():
+        return jsonify({"error": "No ICS URL configured in profile"})
+    try:
+        events = fetch_calendar_events(row["calendar_ics_url"].strip())
+    except ValueError as exc:
+        return jsonify({"error": str(exc)})
+    tz        = _make_tz(row["timezone"] or "UTC")
+    now_utc   = datetime.now(_tz.utc)
+    cutoff    = now_utc + timedelta(days=14)
+    out = []
+    for ev in sorted(events, key=lambda e: e["start"]):
+        if ev["start"] > cutoff:
+            continue
+        out.append({
+            "summary":    ev["summary"],
+            "start_utc":  ev["start"].strftime("%Y-%m-%d %H:%M UTC"),
+            "end_utc":    ev["end"].strftime("%Y-%m-%d %H:%M UTC"),
+            "start_local": ev["start"].astimezone(tz).strftime("%Y-%m-%d %H:%M %Z"),
+            "end_local":   ev["end"].astimezone(tz).strftime("%Y-%m-%d %H:%M %Z"),
+        })
+    return jsonify({"user_tz": str(tz), "event_count": len(out), "events": out})
+
+
 @app.route("/api/meeting-slots")
 @login_required
 def api_meeting_slots():
@@ -1496,8 +1911,8 @@ def _leads_page_data():
         where_ = "1=1"
         where_l = "1=1"
     elif show_converted:
-        where_ = "LOWER(TRIM(COALESCE(lead_status,''))) = 'converted'"
-        where_l = "LOWER(TRIM(COALESCE(l.lead_status,''))) = 'converted'"
+        where_ = "LOWER(TRIM(COALESCE(lead_status,''))) = 'converted' AND (archived IS NULL OR archived = 0)"
+        where_l = "LOWER(TRIM(COALESCE(l.lead_status,''))) = 'converted' AND (l.archived IS NULL OR l.archived = 0)"
     elif show_archived:
         where_ = "archived = 1"
         where_l = "l.archived = 1"
@@ -2263,6 +2678,7 @@ def lead_emails(lead_id):
         lead_email          = lead["email"]                or "",
         lead_summary        = lead["lead_comments"]        or "",
         proposal_url        = proposal_url,
+        salesforce_url      = lead["salesforce_url"]        or "",
         target_date         = lead["estimated_target_date"] or "",
     ))
 
@@ -2475,7 +2891,7 @@ def index():
         "lead_id", "lead_category", "compliance_standard", "region", "company_size",
         "readiness", "connection_status", "email_number", "search",
         "lead_summary", "lead_name", "company", "lead_email", "proposal_url",
-        "target_date",
+        "salesforce_url", "target_date",
     ]}
 
     # {email_id: ...} dicts for sent emails
@@ -2532,7 +2948,8 @@ def index():
     current_booking_url   = (cur_user_row["calendar_link_url"]  or "") if cur_user_row else ""
     current_salesforce_id = (cur_user_row["salesforce_id"]      or "") if cur_user_row else ""
     current_work_email    = (cur_user_row["work_email"]         or "") if cur_user_row else ""
-    current_signature     = (cur_user_row["email_signature"]    or "") if cur_user_row else ""
+    dl_dir_for_check      = (cur_user_row["download_folder"] if cur_user_row else None) or _default_download_folder()
+    proposal_local        = _proposal_is_local(selected.get("proposal_url", ""), dl_dir_for_check)
 
     where_clauses, params = [], []
     for col in ["lead_category", "compliance_standard", "region",
@@ -2575,10 +2992,10 @@ def index():
                            bdr_email=bdr_email,
                            lead_cc_emails=lead_cc_emails,
                            current_work_email=current_work_email,
-                           current_signature=current_signature,
                            variables=[dict(v) for v in variables],
                            sent_frozen_vars=sent_frozen_vars,
-                           email_schedule=email_schedule)
+                           email_schedule=email_schedule,
+                           proposal_local=proposal_local)
 
 
 @app.route("/variables", methods=["GET", "POST"])
